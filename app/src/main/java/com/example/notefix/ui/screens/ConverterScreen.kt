@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,15 +36,12 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,14 +62,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.notefix.data.ClipboardHelper
-import com.example.notefix.engine.FixOptions
-import com.example.notefix.engine.NotePresets
 import com.example.notefix.engine.OutputMode
 import com.example.notefix.ui.NoteFixUiState
 import com.example.notefix.ui.OutputViewMode
@@ -83,18 +75,13 @@ import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConverterScreen(
     state: NoteFixUiState,
     onChangeInput: (String) -> Unit,
-    onSelectPreset: (String) -> Unit,
     onClearInput: () -> Unit,
-    onLoadDefault: () -> Unit,
-    onChangeOptions: (FixOptions) -> Unit,
     onSelectOutputMode: (OutputMode) -> Unit,
     onSelectOutputViewMode: (OutputViewMode) -> Unit,
-    onResetAll: () -> Unit,
     onSaveToFile: () -> Unit,
     onSavePdf: () -> Unit,
     onSaveImage: () -> Unit,
@@ -136,99 +123,11 @@ fun ConverterScreen(
             )
         }
 
-        // Toolbar: Presets + Output mode segmented control + Inline checkboxes
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Presets row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "${stringResource(R.string.examples_label)}:",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textMuted,
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(cs.surfaceVariant)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    NotePresets.ALL.forEach { preset ->
-                        val isActive = state.activePresetId == preset.id
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (isActive) colors.segmentActive else cs.surfaceVariant)
-                                .clickable { onSelectPreset(preset.id) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("preset_${preset.id}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = preset.shortLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = if (isActive) cs.onSurface else cs.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Output mode segmented control
-            OutputModeSegmentedControl(
-                selected = state.options.outputMode,
-                onSelect = onSelectOutputMode,
-            )
-
-            // Inline conversion option toggles
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                OptionCheckboxItem(
-                    label = stringResource(R.string.option_scripts),
-                    checked = state.options.convertScripts,
-                    testTag = "opt_scripts",
-                    onToggle = {
-                        onChangeOptions(state.options.copy(convertScripts = !state.options.convertScripts))
-                    },
-                )
-                OptionCheckboxItem(
-                    label = stringResource(R.string.option_citations),
-                    checked = state.options.stripCitations,
-                    testTag = "opt_citations",
-                    onToggle = {
-                        onChangeOptions(state.options.copy(stripCitations = !state.options.stripCitations))
-                    },
-                )
-                OptionCheckboxItem(
-                    label = stringResource(R.string.option_tables),
-                    checked = state.options.formatTables,
-                    testTag = "opt_tables",
-                    onToggle = {
-                        onChangeOptions(state.options.copy(formatTables = !state.options.formatTables))
-                    },
-                )
-                OptionCheckboxItem(
-                    label = stringResource(R.string.option_bold_italic),
-                    checked = state.options.preserveBoldItalic,
-                    testTag = "opt_bold_italic",
-                    onToggle = {
-                        onChangeOptions(state.options.copy(preserveBoldItalic = !state.options.preserveBoldItalic))
-                    },
-                )
-            }
-        }
+        // Output mode segmented control
+        OutputModeSegmentedControl(
+            selected = state.options.outputMode,
+            onSelect = onSelectOutputMode,
+        )
 
         HorizontalDivider(color = cs.outline, thickness = 1.dp)
 
@@ -276,7 +175,6 @@ fun ConverterScreen(
                     onShare = {
                         ClipboardHelper.shareText(context, state.exportPayload, "Fixed Note")
                     },
-                    onLoadDefault = onLoadDefault,
                     modifier = paneMod,
                 )
             }
@@ -307,32 +205,15 @@ fun ConverterScreen(
         HorizontalDivider(color = cs.outline, thickness = 1.dp, modifier = Modifier.padding(top = 6.dp))
 
         // Footer
-        Column(
+        Text(
+            text = stringResource(R.string.footer_privacy),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textMuted,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.footer_privacy),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-                textAlign = TextAlign.Center,
-            )
-            TextButton(
-                onClick = onResetAll,
-                modifier = Modifier.testTag("reset_sample_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.reset_sample_options),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        }
+        )
     }
 }
 
@@ -380,42 +261,6 @@ private fun OutputModeSegmentedControl(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun OptionCheckboxItem(
-    label: String,
-    checked: Boolean,
-    testTag: String,
-    onToggle: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onToggle)
-            .padding(end = 8.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(
-                checkedColor = cs.primary,
-                checkmarkColor = cs.onPrimary,
-                uncheckedColor = cs.onSurfaceVariant,
-            ),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-        )
     }
 }
 
@@ -561,7 +406,6 @@ private fun OutputViewerPane(
     onSavePdf: () -> Unit,
     onSaveImage: () -> Unit,
     onShare: () -> Unit,
-    onLoadDefault: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -772,18 +616,6 @@ private fun OutputViewerPane(
                             color = colors.textMuted,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        OutlinedButton(
-                            onClick = onLoadDefault,
-                            border = BorderStroke(1.dp, cs.outline),
-                            modifier = Modifier.testTag("load_default_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.load_default_example),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurface,
-                            )
-                        }
                     }
                 } else {
                     AnimatedContent(

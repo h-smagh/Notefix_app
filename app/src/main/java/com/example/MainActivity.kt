@@ -34,16 +34,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Functions
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -86,7 +86,7 @@ import com.example.notefix.engine.OutputMode
 import com.example.notefix.ui.AppTab
 import com.example.notefix.ui.NoteFixViewModel
 import com.example.notefix.ui.screens.ConverterScreen
-import com.example.notefix.ui.screens.FixGuideScreen
+import com.example.notefix.ui.screens.SettingsScreen
 import com.example.notefix.ui.screens.SymbolGuideScreen
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.NoteFixTheme
@@ -359,13 +359,9 @@ private fun NoteFixApp(
                             AppTab.CONVERTER -> ConverterScreen(
                                 state = state,
                                 onChangeInput = viewModel::updateInput,
-                                onSelectPreset = viewModel::selectPreset,
                                 onClearInput = viewModel::clearInput,
-                                onLoadDefault = viewModel::loadDefaultPreset,
-                                onChangeOptions = viewModel::updateOptions,
                                 onSelectOutputMode = viewModel::setOutputMode,
                                 onSelectOutputViewMode = viewModel::setOutputViewMode,
-                                onResetAll = viewModel::resetSampleAndOptions,
                                 onSaveToFile = {
                                     saveFileLauncher.launch("notebooklm-fixed-note.${state.exportExtension}")
                                 },
@@ -378,9 +374,14 @@ private fun NoteFixApp(
                                 onShowMessage = showMessage,
                             )
 
-                            AppTab.FIX_GUIDE -> FixGuideScreen()
-
                             AppTab.SYMBOLS -> SymbolGuideScreen(onShowMessage = showMessage)
+
+                            AppTab.SETTINGS -> SettingsScreen(
+                                options = state.options,
+                                onChangeOptions = viewModel::updateOptions,
+                                onResetOptions = viewModel::resetOptions,
+                                onShowMessage = showMessage,
+                            )
                         }
                     }
                 }
@@ -516,19 +517,19 @@ private val NavItems = listOf(
     NavItemSpec(
         tab = AppTab.CONVERTER,
         labelRes = R.string.nav_converter,
-        selectedIcon = Icons.Filled.AutoFixHigh,
-        unselectedIcon = Icons.Outlined.AutoFixHigh,
-    ),
-    NavItemSpec(
-        tab = AppTab.FIX_GUIDE,
-        labelRes = R.string.nav_fix_guide,
-        selectedIcon = Icons.Filled.MenuBook,
-        unselectedIcon = Icons.Outlined.MenuBook,
+        selectedIcon = Icons.Filled.Home,
+        unselectedIcon = Icons.Outlined.Home,
     ),
     NavItemSpec(
         tab = AppTab.SYMBOLS,
         labelRes = R.string.nav_symbol_guide,
         selectedIcon = Icons.Filled.Functions,
         unselectedIcon = Icons.Outlined.Functions,
+    ),
+    NavItemSpec(
+        tab = AppTab.SETTINGS,
+        labelRes = R.string.nav_settings,
+        selectedIcon = Icons.Filled.Settings,
+        unselectedIcon = Icons.Outlined.Settings,
     ),
 )

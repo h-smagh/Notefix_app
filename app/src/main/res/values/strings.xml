@@ -1,19 +1,16 @@
 <resources>
     <string name="app_name">NoteFix</string>
-    <string name="nav_converter">Converter</string>
-    <string name="nav_fix_guide">Fix Guide</string>
+    <string name="nav_converter">Home</string>
     <string name="nav_symbol_guide">Symbols</string>
+    <string name="nav_settings">Settings</string>
 
     <string name="copy_fixed_note">Copy Fixed Note</string>
     <string name="copied">Copied</string>
-    <string name="copied_prompt">Copied prompt</string>
-    <string name="copy_prompt">Copy prompt</string>
     <string name="copy_plain">Copy plain</string>
     <string name="copy_short">Copy</string>
 
     <string name="hero_title">Fix NotebookLM note formatting</string>
     <string name="hero_subtitle">Paste saved editable notes with broken LaTeX, Greek letters, fonts, or tables and copy back clean Unicode or rich formatted text.</string>
-    <string name="examples_label">Examples</string>
     <string name="output_format_label">Output format</string>
     <string name="output_unicode_full">Unicode (NotebookLM)</string>
     <string name="output_unicode_short">Unicode</string>
@@ -23,13 +20,17 @@
     <string name="output_markdown_short">Markdown</string>
 
     <string name="option_scripts">Subscripts &amp; superscripts</string>
+    <string name="option_scripts_desc">Convert notation like x_2 and x^2 into Unicode or formatted tags</string>
     <string name="option_citations">Strip citations [19]</string>
+    <string name="option_citations_desc">Remove inline NotebookLM bracketed source references</string>
     <string name="option_tables">Format tables</string>
+    <string name="option_tables_desc">Clean up pipe-separated tables for preview and export</string>
     <string name="option_bold_italic">Preserve bold &amp; italic</string>
+    <string name="option_bold_italic_desc">Keep emphasis styling in previews, HTML, and Markdown</string>
 
     <string name="raw_note_label">Raw NotebookLM note</string>
     <string name="fixed_note_label">Fixed note</string>
-    <string name="input_placeholder">Paste your broken NotebookLM editable note here (supports \\(...\\), \\[...\\], $...$, \\text{}, Greek letters, fractions, and tables)…</string>
+    <string name="input_placeholder">Paste here</string>
     <string name="paste_label">Paste</string>
     <string name="clear_label">Clear</string>
     <string name="preview_label">Preview</string>
@@ -43,7 +44,6 @@
 
     <string name="empty_output_title">Paste a note above to clean it up</string>
     <string name="empty_output_body">Handles broken LaTeX delimiters, line-wrapped equations, Greek letters, font commands, subscripts, superscripts, and copied tables.</string>
-    <string name="load_default_example">Load Capsule Guide example</string>
     <string name="stats_no_latex">No LaTeX formatting detected — ready to copy as plain text.</string>
     <string name="stats_local_hint">All processing runs locally on your device.</string>
     <string name="hint_unicode">Ready to paste into NotebookLM editable notes</string>
@@ -51,17 +51,12 @@
     <string name="hint_markdown">Clean Markdown with Unicode symbols</string>
 
     <string name="footer_privacy">NoteFix · Runs locally on your device; nothing is uploaded.</string>
-    <string name="reset_sample_options">Reset sample &amp; options</string>
+    <string name="reset_sample_options">Reset options</string>
 
-    <string name="fix_guide_title">Why NotebookLM breaks formatting — and how to prevent it</string>
-    <string name="fix_guide_intro">In chat, NotebookLM renders equations, Greek letters, and fonts with a math renderer. When you convert a saved response into an editable note, that renderer is stripped and raw LaTeX delimiters like \\(g/mL\\), \\text{...}, and \\pm are left behind as plain text.</string>
-    <string name="fix_tip_1_title">1. Convert existing notes with Unicode symbols</string>
-    <string name="fix_tip_1_body">Paste the broken text from NotebookLM into the converter, keep Unicode (NotebookLM) selected, and paste the fixed result back into your editable note. Real Unicode characters like ×, ±, μ, Δ, and H₂O never revert to raw LaTeX.</string>
-    <string name="fix_tip_2_title">2. Use the prompt instruction before saving</string>
-    <string name="fix_tip_2_body">Ask NotebookLM to write with Unicode symbols instead of LaTeX before clicking Save to note. That prevents line-broken \\[ delimiters and \\text{} tags from appearing inside tables.</string>
-    <string name="fix_tip_3_title">3. Export tables cleanly to Docs or Word</string>
-    <string name="fix_tip_3_body">Switch output mode to Rich HTML (Docs/Word) when moving notes out of NotebookLM. Tapping Copy writes real HTML tables, bold text, and sup/sub tags directly to your clipboard.</string>
-    <string name="prevention_prompt_title">Prevention prompt for NotebookLM chat</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Manage default formatting options applied to every converted note.</string>
+    <string name="settings_section_conversion">Conversion options</string>
+    <string name="snackbar_options_reset">Options reset to defaults</string>
 
     <string name="symbol_guide_title">Supported symbol conversions</string>
     <string name="symbol_guide_subtitle">Tap any row to copy the clean Unicode character straight to your clipboard.</string>

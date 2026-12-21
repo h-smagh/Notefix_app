@@ -2,14 +2,13 @@ package com.example.notefix.data
 
 import android.content.Context
 import com.example.notefix.engine.FixOptions
-import com.example.notefix.engine.NotePresets
 import com.example.notefix.engine.OutputMode
 
 class PreferencesStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadInput(): String {
-        return prefs.getString(KEY_INPUT, null) ?: NotePresets.ALL.first().content
+        return prefs.getString(KEY_INPUT, null) ?: ""
     }
 
     fun saveInput(value: String) {

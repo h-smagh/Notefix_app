@@ -6,7 +6,6 @@ import com.example.notefix.data.PreferencesStore
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.FixResult
 import com.example.notefix.engine.LatexFixer
-import com.example.notefix.engine.NotePresets
 import com.example.notefix.engine.OutputMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +14,8 @@ import kotlinx.coroutines.flow.update
 
 enum class AppTab {
     CONVERTER,
-    FIX_GUIDE,
     SYMBOLS,
+    SETTINGS,
 }
 
 enum class OutputViewMode {
@@ -26,14 +25,12 @@ enum class OutputViewMode {
 
 data class NoteFixUiState(
     val currentTab: AppTab = AppTab.CONVERTER,
-    val rawInput: String = NotePresets.ALL.first().content,
+    val rawInput: String = "",
     val options: FixOptions = FixOptions(),
     val darkMode: Boolean = false,
     val outputViewMode: OutputViewMode = OutputViewMode.PREVIEW,
-    val result: FixResult = LatexFixer.fixNotebookNote(NotePresets.ALL.first().content, FixOptions()),
+    val result: FixResult = LatexFixer.fixNotebookNote("", FixOptions()),
 ) {
-    val activePresetId: String?
-        get() = NotePresets.ALL.firstOrNull { it.content == rawInput }?.id
 
     val hasContent: Boolean
         get() = rawInput.isNotBlank()
@@ -103,17 +100,8 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun selectPreset(presetId: String) {
-        val preset = NotePresets.ALL.firstOrNull { it.id == presetId } ?: return
-        updateInput(preset.content)
-    }
-
     fun clearInput() {
         updateInput("")
-    }
-
-    fun loadDefaultPreset() {
-        updateInput(NotePresets.ALL.first().content)
     }
 
     fun updateOptions(newOptions: FixOptions) {
@@ -140,17 +128,14 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(darkMode = next) }
     }
 
-    fun resetSampleAndOptions() {
-        val defaultInput = NotePresets.ALL.first().content
+    fun resetOptions() {
         val defaultOptions = FixOptions()
-        store.saveInput(defaultInput)
         store.saveOptions(defaultOptions)
         _uiState.update {
             it.copy(
-                rawInput = defaultInput,
                 options = defaultOptions,
                 outputViewMode = OutputViewMode.PREVIEW,
-                result = LatexFixer.fixNotebookNote(defaultInput, defaultOptions),
+                result = LatexFixer.fixNotebookNote(it.rawInput, defaultOptions),
             )
         }
     }
