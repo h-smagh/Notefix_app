@@ -1,0 +1,47 @@
+package com.example.notefix.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// NoteFix Muted Slate-Violet Palette (calm, desaturated tones inspired by the frosted book logo)
+val Violet700 = Color(0xFF5B527A)
+val Violet800 = Color(0xFF403859)
+val Violet600 = Color(0xFF6E648C)
+val Violet500 = Color(0xFF7B7099)
+val Violet400 = Color(0xFF9D94B8)
+val Violet300 = Color(0xFFABA3C4)
+val Violet200 = Color(0xFFCFC9E2)
+val Violet100 = Color(0xFFEAE7F2)
+val Violet900 = Color(0xFF2A253B)
+
+// Light Mode — calm cool mist & soft muted lavender-gray surfaces
+val LightBg = Color(0xFFF4F6FA)
+val LightBgGradientBottom = Color(0xFFF3F2F7)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceHeader = Color(0xFFEFF2F8)
+val LightSurfaceMuted = Color(0xFFEAEDF4)
+val LightMathBlockBg = Color(0xFFF2F1F6)
+val LightBorder = Color(0xFFDDE2EC)
+val LightBorderSubtle = Color(0xFFECEFF5)
+val LightTextPrimary = Color(0xFF1E1B2B)
+val LightTextBody = Color(0xFF2E2B3D)
+val LightTextSecondary = Color(0xFF59556E)
+val LightTextMuted = Color(0xFF7B7791)
+val LightDanger = Color(0xFFB34054)
+val LightDangerContainer = Color(0xFFFAF0F2)
+
+// Dark Mode — quiet obsidian-plum surfaces with dusty lavender accents
+val DarkBg = Color(0xFF121118)
+val DarkBgGradientTop = Color(0xFF16141F)
+val DarkSurface = Color(0xFF1A1822)
+val DarkSurfaceHeader = Color(0xFF16141D)
+val DarkSurfaceElevated = Color(0xFF221F2D)
+val DarkSurfaceMuted = Color(0xFF1E1C28)
+val DarkSegmentActive = Color(0xFF2E2A3D)
+val DarkBorder = Color(0xFF2D293B)
+val DarkBorderSubtle = Color(0xFF23202E)
+val DarkTextPrimary = Color(0xFFF0EEF6)
+val DarkTextBody = Color(0xFFDCD8E8)
+val DarkTextSecondary = Color(0xFFB0AAC2)
+val DarkTextMuted = Color(0xFF86809A)
+val DarkDanger = Color(0xFFD88493)
+val DarkDangerContainer = Color(0xFF331F25)

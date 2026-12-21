@@ -1,0 +1,6 @@
+{
+  "name": "NoteFix",
+  "description": "Convert broken NotebookLM editable notes containing raw LaTeX, Greek letters, math symbols, and tables into clean Unicode and rich formatted text.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
