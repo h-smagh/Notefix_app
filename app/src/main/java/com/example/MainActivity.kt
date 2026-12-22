@@ -8,7 +8,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -71,7 +78,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -86,6 +96,8 @@ import com.example.notefix.engine.OutputMode
 import com.example.notefix.ui.AppOverlay
 import com.example.notefix.ui.AppTab
 import com.example.notefix.ui.NoteFixViewModel
+import com.example.notefix.ui.components.ThemeRevealController
+import com.example.notefix.ui.components.ThemeRevealHost
 import com.example.notefix.ui.screens.BlockEditorScreen
 import com.example.notefix.ui.screens.ConverterScreen
 import com.example.notefix.ui.screens.ExportStudioScreen
@@ -126,8 +138,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            NoteFixTheme(darkTheme = state.darkMode) {
-                NoteFixApp(viewModel = vm)
+            ThemeRevealHost { revealController ->
+                NoteFixTheme(darkTheme = state.darkMode) {
+                    NoteFixApp(
+                        viewModel = vm,
+                        revealController = revealController,
+                    )
+                }
             }
         }
     }
@@ -136,6 +153,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NoteFixApp(
     viewModel: NoteFixViewModel,
+    revealController: ThemeRevealController,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -409,7 +427,15 @@ private fun NoteFixApp(
                     copied = copied,
                     canCopy = state.hasContent,
                     darkMode = state.darkMode,
-                    onToggleDarkMode = viewModel::toggleDarkMode,
+                    onToggleDarkMode = { buttonCenter ->
+                        revealController.toggleTheme(
+                            originInRoot = buttonCenter,
+                            variant = state.themeTransitionVariant,
+                            fromCenter = state.themeTransitionFromCenter,
+                            durationMillis = 420,
+                            onApplyTheme = viewModel::toggleDarkMode,
+                        )
+                    },
                     onCopy = copyPrimary,
                     onBrandClick = { viewModel.selectTab(AppTab.CONVERTER) },
                 )
@@ -526,7 +552,11 @@ private fun NoteFixApp(
 
                             AppTab.SETTINGS -> SettingsScreen(
                                 options = state.options,
+                                themeTransitionVariant = state.themeTransitionVariant,
+                                themeTransitionFromCenter = state.themeTransitionFromCenter,
                                 onChangeOptions = viewModel::updateOptions,
+                                onSelectTransitionVariant = viewModel::setThemeTransitionVariant,
+                                onToggleTransitionFromCenter = viewModel::setThemeTransitionFromCenter,
                                 onResetOptions = viewModel::resetOptions,
                                 onShowMessage = showMessage,
                             )
@@ -543,12 +573,13 @@ private fun NoteFixTopBar(
     copied: Boolean,
     canCopy: Boolean,
     darkMode: Boolean,
-    onToggleDarkMode: () -> Unit,
+    onToggleDarkMode: (Offset?) -> Unit,
     onCopy: () -> Unit,
     onBrandClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    var toggleButtonCenter by remember { mutableStateOf<Offset?>(null) }
 
     Surface(
         color = colors.headerSurface,
@@ -609,17 +640,30 @@ private fun NoteFixTopBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     IconButton(
-                        onClick = onToggleDarkMode,
-                        modifier = Modifier.testTag("theme_toggle_button"),
+                        onClick = { onToggleDarkMode(toggleButtonCenter) },
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                toggleButtonCenter = coords.boundsInRoot().center
+                            }
+                            .testTag("theme_toggle_button"),
                     ) {
-                        Icon(
-                            imageVector = if (darkMode) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                            contentDescription = stringResource(
-                                if (darkMode) R.string.toggle_light_mode_cd else R.string.toggle_dark_mode_cd
-                            ),
-                            modifier = Modifier.size(20.dp),
-                            tint = cs.onSurfaceVariant,
-                        )
+                        AnimatedContent(
+                            targetState = darkMode,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.7f, animationSpec = tween(220))) togetherWith
+                                    (fadeOut(tween(140)) + scaleOut(targetScale = 0.7f, animationSpec = tween(180)))
+                            },
+                            label = "theme_icon_transition",
+                        ) { isDark ->
+                            Icon(
+                                imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                contentDescription = stringResource(
+                                    if (isDark) R.string.toggle_light_mode_cd else R.string.toggle_dark_mode_cd
+                                ),
+                                modifier = Modifier.size(20.dp),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
                     }
 
                     Button(
