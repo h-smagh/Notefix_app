@@ -430,7 +430,6 @@ private fun NoteFixApp(
                     onToggleDarkMode = { buttonCenter ->
                         revealController.toggleTheme(
                             originInRoot = buttonCenter,
-                            variant = state.themeTransitionVariant,
                             fromCenter = state.themeTransitionFromCenter,
                             durationMillis = 420,
                             onApplyTheme = viewModel::toggleDarkMode,
@@ -552,10 +551,8 @@ private fun NoteFixApp(
 
                             AppTab.SETTINGS -> SettingsScreen(
                                 options = state.options,
-                                themeTransitionVariant = state.themeTransitionVariant,
                                 themeTransitionFromCenter = state.themeTransitionFromCenter,
                                 onChangeOptions = viewModel::updateOptions,
-                                onSelectTransitionVariant = viewModel::setThemeTransitionVariant,
                                 onToggleTransitionFromCenter = viewModel::setThemeTransitionFromCenter,
                                 onResetOptions = viewModel::resetOptions,
                                 onShowMessage = showMessage,
@@ -656,7 +653,7 @@ private fun NoteFixTopBar(
                             label = "theme_icon_transition",
                         ) { isDark ->
                             Icon(
-                                imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                imageVector = if (isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
                                 contentDescription = stringResource(
                                     if (isDark) R.string.toggle_light_mode_cd else R.string.toggle_dark_mode_cd
                                 ),

@@ -10,7 +10,6 @@ import com.example.notefix.engine.FixResult
 import com.example.notefix.engine.LatexFixer
 import com.example.notefix.engine.NoteBlock
 import com.example.notefix.engine.OutputMode
-import com.example.notefix.ui.components.ThemeTransitionVariant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +39,6 @@ data class NoteFixUiState(
     val rawInput: String = "",
     val options: FixOptions = FixOptions(),
     val darkMode: Boolean = false,
-    val themeTransitionVariant: ThemeTransitionVariant = ThemeTransitionVariant.CIRCLE,
     val themeTransitionFromCenter: Boolean = false,
     val outputViewMode: OutputViewMode = OutputViewMode.PREVIEW,
     val result: FixResult = LatexFixer.fixNotebookNote("", FixOptions()),
@@ -115,7 +113,6 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             val savedInput = store.loadInput()
             val savedOptions = store.loadOptions()
             val savedDark = store.loadDarkMode()
-            val savedVariant = store.loadThemeTransitionVariant()
             val savedFromCenter = store.loadThemeTransitionFromCenter()
             val savedExportConfig = store.loadExportConfig()
             val initialResult = LatexFixer.fixNotebookNote(savedInput, savedOptions)
@@ -123,7 +120,6 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 rawInput = savedInput,
                 options = savedOptions,
                 darkMode = savedDark,
-                themeTransitionVariant = savedVariant,
                 themeTransitionFromCenter = savedFromCenter,
                 result = initialResult,
                 documentTitle = EditableItemHelper.deriveTitle(initialResult.blocks),
@@ -181,11 +177,6 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         val next = !_uiState.value.darkMode
         store.saveDarkMode(next)
         _uiState.update { it.copy(darkMode = next) }
-    }
-
-    fun setThemeTransitionVariant(variant: ThemeTransitionVariant) {
-        store.saveThemeTransitionVariant(variant)
-        _uiState.update { it.copy(themeTransitionVariant = variant) }
     }
 
     fun setThemeTransitionFromCenter(fromCenter: Boolean) {

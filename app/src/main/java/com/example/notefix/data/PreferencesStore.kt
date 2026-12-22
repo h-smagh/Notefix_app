@@ -3,7 +3,6 @@ package com.example.notefix.data
 import android.content.Context
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.OutputMode
-import com.example.notefix.ui.components.ThemeTransitionVariant
 
 class PreferencesStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -45,16 +44,6 @@ class PreferencesStore(context: Context) {
 
     fun saveDarkMode(darkMode: Boolean) {
         prefs.edit().putBoolean(KEY_DARK_MODE, darkMode).apply()
-    }
-
-    fun loadThemeTransitionVariant(): ThemeTransitionVariant {
-        val name = prefs.getString(KEY_THEME_TRANSITION_VARIANT, ThemeTransitionVariant.CIRCLE.name)
-        return ThemeTransitionVariant.entries.firstOrNull { it.name == name }
-            ?: ThemeTransitionVariant.CIRCLE
-    }
-
-    fun saveThemeTransitionVariant(variant: ThemeTransitionVariant) {
-        prefs.edit().putString(KEY_THEME_TRANSITION_VARIANT, variant.name).apply()
     }
 
     fun loadThemeTransitionFromCenter(): Boolean {
@@ -124,7 +113,6 @@ class PreferencesStore(context: Context) {
         private const val KEY_FORMAT_TABLES = "notefix_format_tables_v1"
         private const val KEY_PRESERVE_STYLES = "notefix_preserve_styles_v1"
         private const val KEY_DARK_MODE = "notefix_theme_v1"
-        private const val KEY_THEME_TRANSITION_VARIANT = "notefix_theme_transition_variant_v1"
         private const val KEY_THEME_TRANSITION_CENTER = "notefix_theme_transition_center_v1"
 
         private const val KEY_EXPORT_FORMAT = "notefix_export_format_v1"

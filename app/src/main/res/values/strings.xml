@@ -57,7 +57,6 @@
     <string name="settings_subtitle">Manage default formatting options applied to every converted note.</string>
     <string name="settings_section_conversion">Conversion options</string>
     <string name="settings_section_appearance">Theme transition</string>
-    <string name="settings_transition_shape">Reveal shape</string>
     <string name="settings_transition_center">Expand from center</string>
     <string name="settings_transition_center_desc">Start the reveal animation from the center of the screen instead of the toggle button</string>
     <string name="snackbar_options_reset">Options reset to defaults</string>
