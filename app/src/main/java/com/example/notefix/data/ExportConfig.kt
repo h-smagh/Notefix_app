@@ -17,15 +17,19 @@ enum class ExportPageSize(val label: String, val widthPt: Int, val heightPt: Int
 }
 
 enum class ExportPaperStyle(val label: String, val subtitle: String) {
-    IVORY("Ivory Paper", "Warm cream"),
+    IVORY("Ivory Paper", "Editorial cream"),
+    STUDY_MARGIN("Study Margin", "Dot notes band"),
+    ECLIPSE("Eclipse", "Night slate"),
     CRISP_WHITE("Crisp White", "Studio clean"),
-    STUDY_MARGIN("Study Margin", "Note band"),
     LINED_GRID("Dot Grid", "Subtle dots"),
     MIDNIGHT("Midnight", "Dark navy"),
 }
 
 enum class ExportFontStyle(val label: String) {
     SANS("Sans"),
+    GEOMETRIC("Geometric"),
+    SPACE("Grotesk"),
+    OLYMPUS("Olympus"),
     EDITORIAL("Lora"),
     SERIF("Serif"),
     MONO("Mono"),

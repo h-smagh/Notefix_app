@@ -91,8 +91,15 @@ import com.example.notefix.data.ExportPaperStyle
 import com.example.notefix.data.ExportTextSize
 import com.example.notefix.data.NoteExporter
 import com.example.notefix.engine.NoteBlock
+import com.example.notefix.ui.theme.CinzelFamily
+import com.example.notefix.ui.theme.CormorantGaramondFamily
+import com.example.notefix.ui.theme.InterFamily
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
+import com.example.notefix.ui.theme.LoraFamily
+import com.example.notefix.ui.theme.OutfitFamily
+import com.example.notefix.ui.theme.SourceSerifMathFamily
+import com.example.notefix.ui.theme.SpaceGroteskFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -640,11 +647,21 @@ fun ExportStudioScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ExportFontStyle.entries.forEach { font ->
+                                    val previewFamily = when (font) {
+                                        ExportFontStyle.SANS -> InterFamily
+                                        ExportFontStyle.GEOMETRIC -> OutfitFamily
+                                        ExportFontStyle.SPACE -> SpaceGroteskFamily
+                                        ExportFontStyle.OLYMPUS -> CinzelFamily
+                                        ExportFontStyle.EDITORIAL -> LoraFamily
+                                        ExportFontStyle.SERIF -> SourceSerifMathFamily
+                                        ExportFontStyle.MONO -> JetBrainsMonoFamily
+                                    }
                                     StudioChoiceChip(
                                         label = font.label,
                                         selected = config.fontStyle == font,
                                         onClick = { onUpdateConfig(config.copy(fontStyle = font)) },
                                         testTag = "font_${font.name.lowercase()}",
+                                        fontFamily = previewFamily,
                                     )
                                 }
                             }
@@ -989,6 +1006,7 @@ private fun StudioChoiceChip(
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -1011,6 +1029,7 @@ private fun StudioChoiceChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = fontFamily ?: MaterialTheme.typography.labelMedium.fontFamily,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 ),
                 color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -1061,7 +1080,6 @@ private fun PaperStyleSwatch(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val barHeight = if (palette.editorialMode) 2.dp.toPx() else h * 0.20f
 
                     // Subtle full-page Dot Grid pattern (Dot Grid paper style)
                     palette.dotGridColor?.let { dotInt ->
@@ -1070,7 +1088,7 @@ private fun PaperStyleSwatch(
                         val radius = 1.dp.toPx()
                         var gx = step
                         while (gx < w - step * 0.4f) {
-                            var gy = barHeight + step * 0.7f
+                            var gy = h * 0.20f + step * 0.7f
                             while (gy < h - step * 0.4f) {
                                 drawCircle(dotCol, radius = radius, center = Offset(gx, gy))
                                 gy += step
@@ -1082,17 +1100,10 @@ private fun PaperStyleSwatch(
                     // Study Margin clean dot-grid side column (no filled brown rectangle)
                     if (palette.hasMarginColumn) {
                         val bx = w * 0.68f
-                        palette.marginBandBg?.let { bandInt ->
-                            drawRect(
-                                color = Color(bandInt),
-                                topLeft = Offset(bx, 0f),
-                                size = androidx.compose.ui.geometry.Size(w - bx, h),
-                            )
-                        }
                         palette.marginDotColor?.let { dotInt ->
                             val dotCol = Color(dotInt)
                             val step = 7.dp.toPx()
-                            val radius = 0.9.dp.toPx()
+                            val radius = 0.85.dp.toPx()
                             var gx = bx + 6.dp.toPx()
                             while (gx < w - 4.dp.toPx()) {
                                 var gy = 10.dp.toPx()
@@ -1104,50 +1115,61 @@ private fun PaperStyleSwatch(
                             }
                         }
                         palette.marginDivider?.let { divInt ->
-                            val inset = if (palette.editorialMode) 6.dp.toPx() else 0f
+                            val inset = 6.dp.toPx()
                             drawLine(
                                 color = Color(divInt),
                                 start = Offset(bx, inset),
                                 end = Offset(bx, h - inset),
-                                strokeWidth = 1.dp.toPx(),
+                                strokeWidth = 0.9.dp.toPx(),
                             )
                         }
                     }
 
-                    // Hairline top bar in editorial styles, crisp stripe in others
-                    drawRect(
-                        color = Color(palette.accentBar),
-                        topLeft = Offset.Zero,
-                        size = androidx.compose.ui.geometry.Size(w, barHeight),
-                    )
-
-                    // Subtle editorial heading underline cue for Ivory Paper & Study Margin
-                    if (palette.editorialMode) {
+                    if (!palette.editorialMode) {
+                        // Non-editorial styles keep their clean top accent bar
+                        drawRect(
+                            color = Color(palette.accentBar),
+                            topLeft = Offset.Zero,
+                            size = androidx.compose.ui.geometry.Size(w, h * 0.20f),
+                        )
+                    } else {
+                        // Editorial styles (Ivory, Study Margin, Eclipse): pure paper + sleek heading underline + accent dot
                         val lineRight = if (palette.hasMarginColumn) w * 0.60f else w - 12.dp.toPx()
                         val leftX = 10.dp.toPx()
                         drawLine(
-                            color = Color(palette.textPrimary).copy(alpha = 0.8f),
-                            start = Offset(leftX, 16.dp.toPx()),
-                            end = Offset(minOf(lineRight, leftX + 34.dp.toPx()), 16.dp.toPx()),
-                            strokeWidth = 2.4.dp.toPx(),
+                            color = Color(palette.textPrimary),
+                            start = Offset(leftX, 13.dp.toPx()),
+                            end = Offset(minOf(lineRight, leftX + 38.dp.toPx()), 13.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
                         )
                         drawLine(
                             color = Color(palette.border),
-                            start = Offset(leftX, 22.dp.toPx()),
-                            end = Offset(lineRight, 22.dp.toPx()),
-                            strokeWidth = 0.9.dp.toPx(),
-                        )
-                        drawLine(
-                            color = Color(palette.textPrimary).copy(alpha = 0.48f),
-                            start = Offset(leftX, 32.dp.toPx()),
-                            end = Offset(minOf(lineRight, leftX + 26.dp.toPx()), 32.dp.toPx()),
-                            strokeWidth = 1.8.dp.toPx(),
-                        )
-                        drawLine(
-                            color = Color(palette.border),
-                            start = Offset(leftX, 37.dp.toPx()),
-                            end = Offset(leftX + (lineRight - leftX) * 0.55f, 37.dp.toPx()),
+                            start = Offset(leftX, 19.dp.toPx()),
+                            end = Offset(lineRight, 19.dp.toPx()),
                             strokeWidth = 0.8.dp.toPx(),
+                        )
+                        // Mini table / bullet cue
+                        drawCircle(
+                            color = Color(palette.accentBar),
+                            radius = 1.4.dp.toPx(),
+                            center = Offset(leftX + 1.5.dp.toPx(), 28.dp.toPx()),
+                        )
+                        drawLine(
+                            color = Color(palette.textBody).copy(alpha = 0.55f),
+                            start = Offset(leftX + 6.dp.toPx(), 28.dp.toPx()),
+                            end = Offset(lineRight * 0.88f, 28.dp.toPx()),
+                            strokeWidth = 1.4.dp.toPx(),
+                        )
+                        drawCircle(
+                            color = Color(palette.accentBar),
+                            radius = 1.4.dp.toPx(),
+                            center = Offset(leftX + 1.5.dp.toPx(), 36.dp.toPx()),
+                        )
+                        drawLine(
+                            color = Color(palette.textBody).copy(alpha = 0.40f),
+                            start = Offset(leftX + 6.dp.toPx(), 36.dp.toPx()),
+                            end = Offset(lineRight * 0.72f, 36.dp.toPx()),
+                            strokeWidth = 1.4.dp.toPx(),
                         )
                     }
                 }

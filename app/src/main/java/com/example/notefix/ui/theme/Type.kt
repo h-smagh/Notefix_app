@@ -33,6 +33,22 @@ val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
 )
 
+val OutfitFamily = FontFamily(
+    Font(R.font.outfit, FontWeight.Normal),
+)
+
+val SpaceGroteskFamily = FontFamily(
+    Font(R.font.space_grotesk, FontWeight.Normal),
+)
+
+val CinzelFamily = FontFamily(
+    Font(R.font.cinzel, FontWeight.Normal),
+)
+
+val CormorantGaramondFamily = FontFamily(
+    Font(R.font.cormorant_garamond, FontWeight.Normal),
+)
+
 val NoteFixTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = InterFamily,

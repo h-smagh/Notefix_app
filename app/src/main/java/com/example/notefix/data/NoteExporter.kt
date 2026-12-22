@@ -73,6 +73,7 @@ object NoteExporter {
         val textPrimary: Int,
         val textBody: Int,
         val textMuted: Int,
+        val boldColor: Int = textPrimary,
         val editorialMode: Boolean = false,
     ) {
         val hasMarginColumn: Boolean
@@ -81,24 +82,71 @@ object NoteExporter {
 
     fun paletteFor(style: ExportPaperStyle): PaperPalette = when (style) {
         ExportPaperStyle.IVORY -> PaperPalette(
-            bg = Color.parseColor("#FDFBF6"),
+            bg = Color.parseColor("#FAF7F0"),
             marginBandBg = null,
             marginDivider = null,
             marginCueLine = null,
             marginDotColor = null,
             marginLabel = null,
             dotGridColor = null,
-            accentBar = Color.parseColor("#1B2436"),
-            cardBg = Color.parseColor("#FDFBF6"),
-            headerBg = Color.parseColor("#EDEFF2"),
-            zebraBg = Color.parseColor("#F8F5EE"),
-            mathBg = Color.parseColor("#F5F0E6"),
-            codeBg = Color.parseColor("#ECE6DA"),
-            border = Color.parseColor("#DED6C5"),
-            borderSubtle = Color.parseColor("#E6DFD1"),
-            textPrimary = Color.parseColor("#1B2436"),
-            textBody = Color.parseColor("#242934"),
-            textMuted = Color.parseColor("#6E7480"),
+            accentBar = Color.parseColor("#2F558F"),
+            cardBg = Color.parseColor("#FAF7F0"),
+            headerBg = Color.parseColor("#E6E8ED"),
+            zebraBg = Color.parseColor("#F5F1E8"),
+            mathBg = Color.parseColor("#F3EEE3"),
+            codeBg = Color.parseColor("#EBE5D8"),
+            border = Color.parseColor("#D8D1C4"),
+            borderSubtle = Color.parseColor("#E5DFD2"),
+            textPrimary = Color.parseColor("#1D2A44"),
+            textBody = Color.parseColor("#2B303A"),
+            textMuted = Color.parseColor("#7B8089"),
+            boldColor = Color.parseColor("#141B29"),
+            editorialMode = true,
+        )
+
+        ExportPaperStyle.STUDY_MARGIN -> PaperPalette(
+            bg = Color.parseColor("#FAF7F0"),
+            marginBandBg = null,
+            marginDivider = Color.parseColor("#DBD3C2"),
+            marginCueLine = null,
+            marginDotColor = Color.parseColor("#C6BFB0"),
+            marginLabel = "STUDY NOTES",
+            dotGridColor = null,
+            accentBar = Color.parseColor("#2F558F"),
+            cardBg = Color.parseColor("#FAF7F0"),
+            headerBg = Color.parseColor("#E6E8ED"),
+            zebraBg = Color.parseColor("#F5F1E8"),
+            mathBg = Color.parseColor("#F3EEE3"),
+            codeBg = Color.parseColor("#EBE5D8"),
+            border = Color.parseColor("#D8D1C4"),
+            borderSubtle = Color.parseColor("#E5DFD2"),
+            textPrimary = Color.parseColor("#1D2A44"),
+            textBody = Color.parseColor("#2B303A"),
+            textMuted = Color.parseColor("#7B8089"),
+            boldColor = Color.parseColor("#141B29"),
+            editorialMode = true,
+        )
+
+        ExportPaperStyle.ECLIPSE -> PaperPalette(
+            bg = Color.parseColor("#0E131D"),
+            marginBandBg = null,
+            marginDivider = null,
+            marginCueLine = null,
+            marginDotColor = null,
+            marginLabel = null,
+            dotGridColor = null,
+            accentBar = Color.parseColor("#7CB2F5"),
+            cardBg = Color.parseColor("#141B29"),
+            headerBg = Color.parseColor("#25324A"),
+            zebraBg = Color.parseColor("#172030"),
+            mathBg = Color.parseColor("#151D2C"),
+            codeBg = Color.parseColor("#212C40"),
+            border = Color.parseColor("#2C3950"),
+            borderSubtle = Color.parseColor("#1F293B"),
+            textPrimary = Color.parseColor("#8AB4F8"),
+            textBody = Color.parseColor("#D3DAE6"),
+            textMuted = Color.parseColor("#7B879E"),
+            boldColor = Color.parseColor("#F4F7FC"),
             editorialMode = true,
         )
 
@@ -119,28 +167,6 @@ object NoteExporter {
             textPrimary = Color.parseColor("#1D1A29"),
             textBody = Color.parseColor("#2E2B3D"),
             textMuted = Color.parseColor("#726E87"),
-        )
-
-        ExportPaperStyle.STUDY_MARGIN -> PaperPalette(
-            bg = Color.parseColor("#FDFBF6"),
-            marginBandBg = null,
-            marginDivider = Color.parseColor("#DED6C5"),
-            marginCueLine = null,
-            marginDotColor = Color.parseColor("#CBC3B3"),
-            marginLabel = "STUDY NOTES",
-            dotGridColor = null,
-            accentBar = Color.parseColor("#8B5A1F"),
-            cardBg = Color.parseColor("#FDFBF6"),
-            headerBg = Color.parseColor("#EDEFF2"),
-            zebraBg = Color.parseColor("#F8F5EE"),
-            mathBg = Color.parseColor("#F5F0E6"),
-            codeBg = Color.parseColor("#ECE6DA"),
-            border = Color.parseColor("#DED6C5"),
-            borderSubtle = Color.parseColor("#E6DFD1"),
-            textPrimary = Color.parseColor("#1B2436"),
-            textBody = Color.parseColor("#242934"),
-            textMuted = Color.parseColor("#6E7480"),
-            editorialMode = true,
         )
 
         ExportPaperStyle.LINED_GRID -> PaperPalette(
@@ -184,19 +210,36 @@ object NoteExporter {
 
     private class Fonts(context: Context) {
         val sans: Typeface = ResourcesCompat.getFont(context, R.font.inter) ?: Typeface.SANS_SERIF
+        val geometric: Typeface = ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.SANS_SERIF
+        val space: Typeface = ResourcesCompat.getFont(context, R.font.space_grotesk) ?: Typeface.SANS_SERIF
+        val olympusHeading: Typeface = ResourcesCompat.getFont(context, R.font.cinzel) ?: Typeface.SERIF
+        val olympusBody: Typeface = ResourcesCompat.getFont(context, R.font.cormorant_garamond) ?: Typeface.SERIF
         val editorial: Typeface = ResourcesCompat.getFont(context, R.font.lora) ?: Typeface.SERIF
         val serif: Typeface = ResourcesCompat.getFont(context, R.font.source_serif_4) ?: Typeface.SERIF
         val mono: Typeface = ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
 
         fun bodyFor(style: ExportFontStyle): Typeface = when (style) {
             ExportFontStyle.SANS -> sans
+            ExportFontStyle.GEOMETRIC -> geometric
+            ExportFontStyle.SPACE -> space
+            ExportFontStyle.OLYMPUS -> olympusBody
             ExportFontStyle.EDITORIAL -> editorial
             ExportFontStyle.SERIF -> serif
             ExportFontStyle.MONO -> mono
         }
+
+        fun headingFor(style: ExportFontStyle, editorialMode: Boolean): Typeface = when (style) {
+            ExportFontStyle.OLYMPUS -> olympusHeading
+            ExportFontStyle.MONO -> mono
+            else -> if (editorialMode) serif else bodyFor(style)
+        }
     }
 
-    private sealed class DrawableChunk(val height: Float, val spacingAfter: Float) {
+    private sealed class DrawableChunk(
+        val height: Float,
+        val spacingAfter: Float,
+        val spacingBefore: Float = 0f,
+    ) {
         class HeaderChunk(
             val eyebrow: String?,
             val eyebrowPaint: TextPaint?,
@@ -222,6 +265,7 @@ object NoteExporter {
             val barGap: Float,
             val h1DividerGap: Float,
             val editorialMode: Boolean,
+            spacingBefore: Float = 0f,
             spacingAfter: Float,
         ) : DrawableChunk(
             height = if (level == 1 || (editorialMode && level <= 3)) {
@@ -230,6 +274,7 @@ object NoteExporter {
                 layout.height.toFloat()
             },
             spacingAfter = spacingAfter,
+            spacingBefore = spacingBefore,
         )
 
         class TextChunk(
@@ -244,6 +289,10 @@ object NoteExporter {
             val markerOffset: Float,
             val textLayout: StaticLayout,
             val textOffset: Float,
+            val isBullet: Boolean = false,
+            val bulletDepth: Int = 0,
+            val bulletColor: Int = 0,
+            val bulletRadius: Float = 0f,
             spacingAfter: Float,
         ) : DrawableChunk(max(textLayout.height.toFloat(), markerPaint.textSize * 1.4f), spacingAfter)
 
@@ -313,12 +362,16 @@ object NoteExporter {
         val usableHeight = maxY - topY
 
         for (chunk in chunks) {
-            if (currentPage.isNotEmpty() && y + chunk.height > maxY && chunk.height <= usableHeight) {
+            val extraBefore = if (currentPage.isNotEmpty()) chunk.spacingBefore else 0f
+            if (currentPage.isNotEmpty() && y + extraBefore + chunk.height > maxY && chunk.height <= usableHeight) {
                 pages.add(currentPage)
                 currentPage = mutableListOf()
                 y = topY
+                currentPage.add(PlacedChunk(chunk, y))
+            } else {
+                y += extraBefore
+                currentPage.add(PlacedChunk(chunk, y))
             }
-            currentPage.add(PlacedChunk(chunk, y))
             y += chunk.height + chunk.spacingAfter
         }
         if (currentPage.isNotEmpty()) {
@@ -416,11 +469,10 @@ object NoteExporter {
             }
         }
 
-        // Top accent bar (hairline in editorial paper styles, crisp stripe in others)
-        if (config.showAccentBar) {
+        // Top accent bar (omitted on editorial styles Ivory, Study Margin, Eclipse for pure airy fidelity)
+        if (config.showAccentBar && !palette.editorialMode) {
             val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accentBar }
-            val barH = if (palette.editorialMode) 1.5f else 4.5f
-            canvas.drawRect(0f, 0f, pageWidth, barH, barPaint)
+            canvas.drawRect(0f, 0f, pageWidth, 4.5f, barPaint)
         }
 
         val rightEdge = if (palette.hasMarginColumn) {
@@ -511,11 +563,11 @@ object NoteExporter {
             contentWidth = contentWidth,
             scale = config.textSize.scale,
             fonts = fonts,
-            bodyFont = fonts.bodyFor(config.fontStyle),
+            fontStyle = config.fontStyle,
             palette = palette,
             includeHeader = config.showHeader,
         )
-        val topY = if (palette.editorialMode) 50f else PDF_MARGIN_TOP
+        val topY = if (palette.editorialMode) 54f else PDF_MARGIN_TOP
         val pages = paginateChunks(chunks, topY, pageHeight - PDF_MARGIN_BOTTOM)
         val dateLabel = currentDateLabel()
 
@@ -572,11 +624,11 @@ object NoteExporter {
             contentWidth = contentWidthPt,
             scale = config.textSize.scale,
             fonts = fonts,
-            bodyFont = fonts.bodyFor(config.fontStyle),
+            fontStyle = config.fontStyle,
             palette = palette,
             includeHeader = config.showHeader,
         )
-        val topY = if (palette.editorialMode) 50f else PDF_MARGIN_TOP
+        val topY = if (palette.editorialMode) 54f else PDF_MARGIN_TOP
         val pages = paginateChunks(chunks, topY, pageHeightPt - PDF_MARGIN_BOTTOM)
         val dateLabel = currentDateLabel()
 
@@ -700,12 +752,12 @@ object NoteExporter {
             contentWidth = contentWidth,
             scale = scale,
             fonts = fonts,
-            bodyFont = fonts.bodyFor(config.fontStyle),
+            fontStyle = config.fontStyle,
             palette = palette,
             includeHeader = config.showHeader,
         )
 
-        val bodyHeight = chunks.sumOf { (it.height + it.spacingAfter).toDouble() }.toFloat()
+        val bodyHeight = chunks.sumOf { (it.spacingBefore + it.height + it.spacingAfter).toDouble() }.toFloat()
         val footerHeight = 62f * ratio
         val rawHeight = ceil((padV * 2f + bodyHeight + footerHeight).toDouble()).toInt()
         val maxH = (MAX_IMAGE_HEIGHT * ratio).toInt().coerceAtLeast(360)
@@ -774,15 +826,17 @@ object NoteExporter {
             }
         }
 
-        if (config.showAccentBar) {
+        if (config.showAccentBar && !palette.editorialMode) {
             val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accentBar }
-            val barH = if (palette.editorialMode) max(2f, 3.5f * ratio) else max(3f, 10f * ratio)
-            canvas.drawRect(0f, 0f, targetWidth.toFloat(), barH, barPaint)
+            canvas.drawRect(0f, 0f, targetWidth.toFloat(), max(3f, 10f * ratio), barPaint)
         }
 
         var y = padV
-        for (chunk in chunks) {
-            if (y + chunk.height > height - padV * 0.55f - footerHeight * 0.4f) break
+        for (i in chunks.indices) {
+            val chunk = chunks[i]
+            val extraBefore = if (i > 0) chunk.spacingBefore else 0f
+            if (y + extraBefore + chunk.height > height - padV * 0.55f - footerHeight * 0.4f) break
+            y += extraBefore
             drawChunk(canvas, chunk, padH, y, contentWidth, scale)
             y += chunk.height + chunk.spacingAfter
         }
@@ -830,40 +884,53 @@ object NoteExporter {
         contentWidth: Float,
         scale: Float,
         fonts: Fonts,
-        bodyFont: Typeface,
+        fontStyle: ExportFontStyle,
         palette: PaperPalette,
         includeHeader: Boolean,
     ): List<DrawableChunk> {
         val chunks = mutableListOf<DrawableChunk>()
         val wInt = max(1, contentWidth.toInt())
+        val isEditorial = palette.editorialMode
+        val lineMult = if (isEditorial) 1.32f else 1.24f
 
-        val headingFont = if (palette.editorialMode && bodyFont != fonts.mono) fonts.editorial else bodyFont
+        val bodyFont = fonts.bodyFor(fontStyle)
+        val headingFont = fonts.headingFor(fontStyle, isEditorial)
+        val headingFakeBold = !isEditorial && fontStyle != ExportFontStyle.OLYMPUS
 
         if (includeHeader && title.isNotBlank()) {
-            val eyebrow = if (palette.editorialMode) "STUDY NOTE" else null
-            val eyebrowPaint = if (palette.editorialMode) {
+            val eyebrow = if (isEditorial) "STUDY NOTE" else null
+            val eyebrowPaint = if (isEditorial) {
                 TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     typeface = fonts.mono
-                    textSize = 7.2f * scale
+                    textSize = 6.8f * scale
                     color = palette.textMuted
-                    letterSpacing = 0.14f
+                    letterSpacing = 0.16f
                 }
             } else {
                 null
             }
-            val titleSize = if (palette.editorialMode) 19.5f else 16f
-            val headerPaint = makeTextPaint(headingFont, titleSize * scale, palette.textPrimary, bold = true)
-            val titleLayout = makeStaticLayout(title.trim(), headerPaint, wInt, Layout.Alignment.ALIGN_NORMAL)
+            val titleSize = when {
+                fontStyle == ExportFontStyle.OLYMPUS -> 18.5f
+                isEditorial -> 18.5f
+                else -> 16f
+            }
+            val headerPaint = makeTextPaint(
+                typeface = headingFont,
+                size = titleSize * scale,
+                color = palette.textPrimary,
+                bold = headingFakeBold,
+            )
+            val titleLayout = makeStaticLayout(title.trim(), headerPaint, wInt, Layout.Alignment.ALIGN_NORMAL, lineMult = 1.2f)
             chunks.add(
                 DrawableChunk.HeaderChunk(
                     eyebrow = eyebrow,
                     eyebrowPaint = eyebrowPaint,
-                    eyebrowGap = 5f * scale,
+                    eyebrowGap = 5.5f * scale,
                     titleLayout = titleLayout,
                     dividerColor = palette.border,
                     accentColor = palette.accentBar,
                     spacingAfterDivider = 9f * scale,
-                    editorialMode = palette.editorialMode,
+                    editorialMode = isEditorial,
                     spacingAfter = 14f * scale,
                 )
             )
@@ -873,18 +940,29 @@ object NoteExporter {
             when (block) {
                 is NoteBlock.Heading -> {
                     val size = when (block.level) {
-                        1 -> if (palette.editorialMode) 16.5f else 18f
-                        2 -> if (palette.editorialMode) 14.5f else 14.8f
-                        3 -> 13.2f
-                        4 -> 12.2f
-                        else -> 11.4f
+                        1 -> if (isEditorial) 15.2f else 18f
+                        2 -> if (isEditorial) 13.6f else 14.8f
+                        3 -> if (isEditorial) 12.2f else 13.2f
+                        4 -> 11.4f
+                        else -> 10.8f
                     } * scale
-                    val barW = if (!palette.editorialMode && block.level == 2) 3f * scale else 0f
-                    val barGap = if (!palette.editorialMode && block.level == 2) 7f * scale else 0f
+                    val barW = if (!isEditorial && block.level == 2) 3f * scale else 0f
+                    val barGap = if (!isEditorial && block.level == 2) 7f * scale else 0f
                     val availW = max(1, (contentWidth - barW - barGap).toInt())
-                    val paint = makeTextPaint(headingFont, size, palette.textPrimary, bold = true)
-                    val spanned = buildSpanned(block.spans, fonts, palette, palette.textPrimary, forceBold = true)
-                    val layout = makeStaticLayout(spanned, paint, availW, Layout.Alignment.ALIGN_NORMAL)
+                    val paint = makeTextPaint(headingFont, size, palette.textPrimary, bold = headingFakeBold)
+                    val spanned = buildSpanned(
+                        spans = block.spans,
+                        fonts = fonts,
+                        palette = palette,
+                        strongColor = palette.textPrimary,
+                        forceBold = headingFakeBold,
+                    )
+                    val layout = makeStaticLayout(spanned, paint, availW, Layout.Alignment.ALIGN_NORMAL, lineMult = 1.22f)
+                    val spaceBefore = when {
+                        isEditorial && block.level <= 2 -> 13f * scale
+                        isEditorial && block.level == 3 -> 9.5f * scale
+                        else -> 0f
+                    }
                     chunks.add(
                         DrawableChunk.HeadingChunk(
                             level = block.level,
@@ -894,27 +972,29 @@ object NoteExporter {
                             barWidth = barW,
                             barGap = barGap,
                             h1DividerGap = 4.5f * scale,
-                            editorialMode = palette.editorialMode,
-                            spacingAfter = if (block.level <= 2) 9f * scale else 7f * scale,
+                            editorialMode = isEditorial,
+                            spacingBefore = spaceBefore,
+                            spacingAfter = if (block.level <= 2) 8.5f * scale else 6.5f * scale,
                         )
                     )
                 }
 
                 is NoteBlock.Paragraph -> {
-                    val paint = makeTextPaint(bodyFont, 10.6f * scale, palette.textBody)
-                    val spanned = buildSpanned(block.spans, fonts, palette, palette.textPrimary)
-                    val layout = makeStaticLayout(spanned, paint, wInt, Layout.Alignment.ALIGN_NORMAL)
-                    chunks.add(DrawableChunk.TextChunk(layout, 0f, spacingAfter = 8f * scale))
+                    val bodySize = if (isEditorial) 9.4f else 10.5f
+                    val paint = makeTextPaint(bodyFont, bodySize * scale, palette.textBody)
+                    val spanned = buildSpanned(block.spans, fonts, palette, palette.boldColor)
+                    val layout = makeStaticLayout(spanned, paint, wInt, Layout.Alignment.ALIGN_NORMAL, lineMult = lineMult)
+                    chunks.add(DrawableChunk.TextChunk(layout, 0f, spacingAfter = (if (isEditorial) 7.5f else 8f) * scale))
                 }
 
                 is NoteBlock.MathBlock -> {
                     val padH = 13f * scale
                     val padV = 9.5f * scale
-                    val barW = 3f * scale
+                    val barW = if (isEditorial) 2.2f * scale else 3f * scale
                     val innerW = max(1, (contentWidth - barW - padH * 2f).toInt())
-                    val paint = makeTextPaint(fonts.editorial, 11.8f * scale, palette.textPrimary)
-                    val spanned = buildSpanned(block.spans, fonts, palette, palette.textPrimary)
-                    val layout = makeStaticLayout(spanned, paint, innerW, Layout.Alignment.ALIGN_CENTER)
+                    val paint = makeTextPaint(fonts.editorial, (if (isEditorial) 10.6f else 11.8f) * scale, palette.textPrimary)
+                    val spanned = buildSpanned(block.spans, fonts, palette, palette.boldColor)
+                    val layout = makeStaticLayout(spanned, paint, innerW, Layout.Alignment.ALIGN_CENTER, lineMult = lineMult)
                     chunks.add(
                         DrawableChunk.AccentedBoxChunk(
                             layout = layout,
@@ -924,7 +1004,7 @@ object NoteExporter {
                             borderColor = palette.borderSubtle,
                             accentColor = palette.accentBar,
                             barWidth = barW,
-                            cornerRadius = 6f * scale,
+                            cornerRadius = (if (isEditorial) 3.5f else 6f) * scale,
                             spacingAfter = 9f * scale,
                         )
                     )
@@ -933,11 +1013,11 @@ object NoteExporter {
                 is NoteBlock.Quote -> {
                     val padH = 12f * scale
                     val padV = 8f * scale
-                    val barW = 3f * scale
+                    val barW = if (isEditorial) 2.2f * scale else 3f * scale
                     val innerW = max(1, (contentWidth - barW - padH * 2f).toInt())
-                    val paint = makeTextPaint(fonts.editorial, 10.2f * scale, palette.textMuted, italic = true)
-                    val spanned = buildSpanned(block.spans, fonts, palette, palette.textPrimary)
-                    val layout = makeStaticLayout(spanned, paint, innerW, Layout.Alignment.ALIGN_NORMAL)
+                    val paint = makeTextPaint(fonts.editorial, (if (isEditorial) 9.4f else 10.2f) * scale, palette.textMuted, italic = true)
+                    val spanned = buildSpanned(block.spans, fonts, palette, palette.boldColor)
+                    val layout = makeStaticLayout(spanned, paint, innerW, Layout.Alignment.ALIGN_NORMAL, lineMult = lineMult)
                     chunks.add(
                         DrawableChunk.AccentedBoxChunk(
                             layout = layout,
@@ -947,27 +1027,28 @@ object NoteExporter {
                             borderColor = null,
                             accentColor = palette.accentBar,
                             barWidth = barW,
-                            cornerRadius = 5f * scale,
+                            cornerRadius = (if (isEditorial) 3.5f else 5f) * scale,
                             spacingAfter = 8f * scale,
                         )
                     )
                 }
 
                 is NoteBlock.ListItem -> {
-                    val indent = block.depth * 14f * scale
-                    val markerWidth = (if (block.ordered) 17f else 11f) * scale
+                    val bodySize = if (isEditorial) 9.4f else 10.4f
+                    val indent = block.depth * (if (isEditorial) 15f else 14f) * scale
+                    val markerWidth = (if (block.ordered) 16f else 11.5f) * scale
                     val textOffset = indent + markerWidth
                     val availW = max(1, (contentWidth - textOffset).toInt())
 
                     val markerPaint = makeTextPaint(
                         bodyFont,
-                        10.4f * scale,
-                        if (block.ordered) palette.accentBar else palette.textMuted,
-                        bold = block.ordered,
+                        bodySize * scale,
+                        if (block.ordered || isEditorial) palette.accentBar else palette.textMuted,
+                        bold = block.ordered && !isEditorial,
                     )
-                    val bodyPaint = makeTextPaint(bodyFont, 10.4f * scale, palette.textBody)
-                    val spanned = buildSpanned(block.spans, fonts, palette, palette.textPrimary)
-                    val layout = makeStaticLayout(spanned, bodyPaint, availW, Layout.Alignment.ALIGN_NORMAL)
+                    val bodyPaint = makeTextPaint(bodyFont, bodySize * scale, palette.textBody)
+                    val spanned = buildSpanned(block.spans, fonts, palette, palette.boldColor)
+                    val layout = makeStaticLayout(spanned, bodyPaint, availW, Layout.Alignment.ALIGN_NORMAL, lineMult = lineMult)
                     chunks.add(
                         DrawableChunk.ListChunk(
                             marker = block.marker,
@@ -975,7 +1056,11 @@ object NoteExporter {
                             markerOffset = indent,
                             textLayout = layout,
                             textOffset = textOffset,
-                            spacingAfter = 5.5f * scale,
+                            isBullet = !block.ordered && isEditorial,
+                            bulletDepth = block.depth,
+                            bulletColor = palette.accentBar,
+                            bulletRadius = (if (block.depth == 0) 1.65f else 1.5f) * scale,
+                            spacingAfter = (if (isEditorial) 4.2f else 5.5f) * scale,
                         )
                     )
                 }
@@ -992,17 +1077,18 @@ object NoteExporter {
                     val totalWeight = weights.sum().coerceAtLeast(1f)
                     val colWidths = weights.map { contentWidth * (it / totalWeight) }
 
-                    val padH = 6.5f * scale
-                    val padV = 5.5f * scale
-                    val headerPaint = makeTextPaint(bodyFont, 9.2f * scale, palette.textPrimary, bold = true)
-                    val cellPaint = makeTextPaint(bodyFont, 9.2f * scale, palette.textBody)
+                    val padH = (if (isEditorial) 5.5f else 6.5f) * scale
+                    val padV = (if (isEditorial) 5f else 5.5f) * scale
+                    val tableFontSize = (if (isEditorial) 8.4f else 9.2f) * scale
+                    val headerPaint = makeTextPaint(bodyFont, tableFontSize, palette.boldColor, bold = !isEditorial)
+                    val cellPaint = makeTextPaint(bodyFont, tableFontSize, palette.textBody)
 
-                    val headerAlign = if (palette.editorialMode) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+                    val cellAlign = if (isEditorial) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
                     val headerLayouts = (0 until colCount).map { c ->
                         val cellW = max(1, (colWidths[c] - padH * 2f).toInt())
                         val spans = block.headers.getOrNull(c).orEmpty()
-                        val spanned = buildSpanned(spans, fonts, palette, palette.textPrimary, forceBold = true)
-                        makeStaticLayout(spanned, headerPaint, cellW, headerAlign)
+                        val spanned = buildSpanned(spans, fonts, palette, palette.boldColor, forceBold = !isEditorial)
+                        makeStaticLayout(spanned, headerPaint, cellW, cellAlign, lineMult = 1.18f)
                     }
                     val headerHeight = (headerLayouts.maxOfOrNull { it.height } ?: 0) + padV * 2f
 
@@ -1010,8 +1096,8 @@ object NoteExporter {
                         (0 until colCount).map { c ->
                             val cellW = max(1, (colWidths[c] - padH * 2f).toInt())
                             val spans = row.getOrNull(c).orEmpty()
-                            val spanned = buildSpanned(spans, fonts, palette, palette.textPrimary)
-                            makeStaticLayout(spanned, cellPaint, cellW, Layout.Alignment.ALIGN_NORMAL)
+                            val spanned = buildSpanned(spans, fonts, palette, palette.boldColor)
+                            makeStaticLayout(spanned, cellPaint, cellW, cellAlign, lineMult = 1.18f)
                         }
                     }
                     val rowHeights = rowLayouts.map { r ->
@@ -1116,8 +1202,23 @@ object NoteExporter {
             }
 
             is DrawableChunk.ListChunk -> {
-                val baseline = startY - chunk.textLayout.paint.fontMetrics.ascent
-                canvas.drawText(chunk.marker, startX + chunk.markerOffset, baseline, chunk.markerPaint)
+                if (chunk.isBullet) {
+                    val centerX = startX + chunk.markerOffset + 3.2f * scale
+                    val firstLineCenterY = startY + (chunk.textLayout.paint.fontMetrics.descent - chunk.textLayout.paint.fontMetrics.ascent) * 0.43f
+                    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = chunk.bulletColor
+                        if (chunk.bulletDepth > 0) {
+                            style = Paint.Style.STROKE
+                            strokeWidth = max(0.75f, 0.85f * scale)
+                        } else {
+                            style = Paint.Style.FILL
+                        }
+                    }
+                    canvas.drawCircle(centerX, firstLineCenterY, chunk.bulletRadius, dotPaint)
+                } else {
+                    val baseline = startY - chunk.textLayout.paint.fontMetrics.ascent
+                    canvas.drawText(chunk.marker, startX + chunk.markerOffset, baseline, chunk.markerPaint)
+                }
                 canvas.save()
                 canvas.translate(startX + chunk.textOffset, startY)
                 chunk.textLayout.draw(canvas)
@@ -1256,10 +1357,11 @@ object NoteExporter {
         paint: TextPaint,
         width: Int,
         alignment: Layout.Alignment,
+        lineMult: Float = 1.24f,
     ): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(alignment)
-            .setLineSpacing(2f, 1.24f)
+            .setLineSpacing(2f, lineMult)
             .setIncludePad(false)
             .build()
 
