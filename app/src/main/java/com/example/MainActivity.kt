@@ -344,7 +344,7 @@ private fun NoteFixApp(
                 onMoveDown = viewModel::moveItemDown,
                 onDelete = viewModel::deleteItem,
                 onSaveEdit = viewModel::updateItem,
-                onAddItem = viewModel::addItem,
+                onAddItem = { kind, text, beforeId -> viewModel.addItem(kind, text, beforeId) },
                 onOpenExportStudio = { viewModel.openExportStudio(fromEditor = true) },
             )
             SnackbarHost(

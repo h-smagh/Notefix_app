@@ -211,6 +211,9 @@ object NoteExporter {
     private class Fonts(context: Context) {
         val sans: Typeface = ResourcesCompat.getFont(context, R.font.inter) ?: Typeface.SANS_SERIF
         val geometric: Typeface = ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.SANS_SERIF
+        val jakarta: Typeface = ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
+        val dmSans: Typeface = ResourcesCompat.getFont(context, R.font.dm_sans) ?: Typeface.SANS_SERIF
+        val jost: Typeface = ResourcesCompat.getFont(context, R.font.jost) ?: Typeface.SANS_SERIF
         val space: Typeface = ResourcesCompat.getFont(context, R.font.space_grotesk) ?: Typeface.SANS_SERIF
         val olympusHeading: Typeface = ResourcesCompat.getFont(context, R.font.cinzel) ?: Typeface.SERIF
         val olympusBody: Typeface = ResourcesCompat.getFont(context, R.font.cormorant_garamond) ?: Typeface.SERIF
@@ -221,6 +224,9 @@ object NoteExporter {
         fun bodyFor(style: ExportFontStyle): Typeface = when (style) {
             ExportFontStyle.SANS -> sans
             ExportFontStyle.GEOMETRIC -> geometric
+            ExportFontStyle.JAKARTA -> jakarta
+            ExportFontStyle.DM_SANS -> dmSans
+            ExportFontStyle.JOST -> jost
             ExportFontStyle.SPACE -> space
             ExportFontStyle.OLYMPUS -> olympusBody
             ExportFontStyle.EDITORIAL -> editorial

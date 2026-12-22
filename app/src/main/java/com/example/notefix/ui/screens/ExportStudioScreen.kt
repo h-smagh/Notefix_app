@@ -92,12 +92,14 @@ import com.example.notefix.data.ExportTextSize
 import com.example.notefix.data.NoteExporter
 import com.example.notefix.engine.NoteBlock
 import com.example.notefix.ui.theme.CinzelFamily
-import com.example.notefix.ui.theme.CormorantGaramondFamily
+import com.example.notefix.ui.theme.DmSansFamily
 import com.example.notefix.ui.theme.InterFamily
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
+import com.example.notefix.ui.theme.JostFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.LoraFamily
 import com.example.notefix.ui.theme.OutfitFamily
+import com.example.notefix.ui.theme.PlusJakartaSansFamily
 import com.example.notefix.ui.theme.SourceSerifMathFamily
 import com.example.notefix.ui.theme.SpaceGroteskFamily
 import kotlinx.coroutines.Dispatchers
@@ -650,6 +652,9 @@ fun ExportStudioScreen(
                                     val previewFamily = when (font) {
                                         ExportFontStyle.SANS -> InterFamily
                                         ExportFontStyle.GEOMETRIC -> OutfitFamily
+                                        ExportFontStyle.JAKARTA -> PlusJakartaSansFamily
+                                        ExportFontStyle.DM_SANS -> DmSansFamily
+                                        ExportFontStyle.JOST -> JostFamily
                                         ExportFontStyle.SPACE -> SpaceGroteskFamily
                                         ExportFontStyle.OLYMPUS -> CinzelFamily
                                         ExportFontStyle.EDITORIAL -> LoraFamily
@@ -673,7 +678,9 @@ fun ExportStudioScreen(
                                 color = colors.textMuted,
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -683,7 +690,6 @@ fun ExportStudioScreen(
                                         selected = config.textSize == textSize,
                                         onClick = { onUpdateConfig(config.copy(textSize = textSize)) },
                                         testTag = "size_${textSize.name.lowercase()}",
-                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                             }

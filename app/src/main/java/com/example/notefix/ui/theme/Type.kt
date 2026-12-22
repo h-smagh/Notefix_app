@@ -49,6 +49,14 @@ val CormorantGaramondFamily = FontFamily(
     Font(R.font.cormorant_garamond, FontWeight.Normal),
 )
 
+val JostFamily = FontFamily(
+    Font(R.font.jost, FontWeight.Normal),
+)
+
+val DmSansFamily = FontFamily(
+    Font(R.font.dm_sans, FontWeight.Normal),
+)
+
 val NoteFixTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = InterFamily,

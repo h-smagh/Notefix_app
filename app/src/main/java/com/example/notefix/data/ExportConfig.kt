@@ -28,6 +28,9 @@ enum class ExportPaperStyle(val label: String, val subtitle: String) {
 enum class ExportFontStyle(val label: String) {
     SANS("Sans"),
     GEOMETRIC("Geometric"),
+    JAKARTA("Jakarta"),
+    DM_SANS("DM Sans"),
+    JOST("Jost"),
     SPACE("Grotesk"),
     OLYMPUS("Olympus"),
     EDITORIAL("Lora"),

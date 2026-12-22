@@ -78,12 +78,14 @@
     <string name="export_studio_menu">Export Studio…</string>
     <string name="action_edit_blocks">Edit blocks</string>
     <string name="action_export_studio">Export Studio</string>
+    <string name="action_add_above">Add above</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
 
     <string name="cd_back">Back</string>
     <string name="cd_rename_document">Rename document</string>
     <string name="cd_add_block">Add block</string>
+    <string name="cd_add_block_above">Add block above</string>
     <string name="cd_edit_block">Edit block</string>
     <string name="cd_move_up">Move block up</string>
     <string name="cd_move_down">Move block down</string>
@@ -100,6 +102,7 @@
     <string name="editor_title_hint">Enter a title for your export</string>
     <string name="editor_edit_block_title">Edit block</string>
     <string name="editor_add_block_title">Add block</string>
+    <string name="editor_add_block_above_title">Add block above</string>
     <string name="editor_block_hint">Type text, Markdown, or LaTeX…</string>
 
     <string name="studio_title">Export Studio</string>

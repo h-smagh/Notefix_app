@@ -84,7 +84,7 @@ fun BlockEditorScreen(
     onMoveDown: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onSaveEdit: (id: Long, kind: EditableItemKind, text: String) -> Unit,
-    onAddItem: (kind: EditableItemKind, text: String) -> Unit,
+    onAddItem: (kind: EditableItemKind, text: String, beforeItemId: Long?) -> Unit,
     onOpenExportStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -97,6 +97,7 @@ fun BlockEditorScreen(
     var showTitleDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<EditableItem?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var insertBeforeItemId by remember { mutableStateOf<Long?>(null) }
 
     val availableKinds = remember(items) {
         EditableItemKind.entries.filter { kind -> items.any { it.kind == kind } }
@@ -169,7 +170,10 @@ fun BlockEditorScreen(
                             )
                         }
                         IconButton(
-                            onClick = { showAddDialog = true },
+                            onClick = {
+                                insertBeforeItemId = null
+                                showAddDialog = true
+                            },
                             modifier = Modifier.testTag("editor_add_block_button"),
                         ) {
                             Icon(
@@ -243,7 +247,12 @@ fun BlockEditorScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
                         )
-                        TextButton(onClick = { showAddDialog = true }) {
+                        TextButton(
+                            onClick = {
+                                insertBeforeItemId = null
+                                showAddDialog = true
+                            },
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Add,
                                 contentDescription = null,
@@ -278,6 +287,10 @@ fun BlockEditorScreen(
                             canMoveDown = index < items.lastIndex,
                             onToggleSelect = { onToggleSelect(item.id) },
                             onEdit = { editingItem = item },
+                            onAddAbove = {
+                                insertBeforeItemId = item.id
+                                showAddDialog = true
+                            },
                             onMoveUp = { onMoveUp(item.id) },
                             onMoveDown = { onMoveDown(item.id) },
                             onDelete = { onDelete(item.id) },
@@ -368,14 +381,25 @@ fun BlockEditorScreen(
     }
 
     if (showAddDialog) {
+        val targetBeforeId = insertBeforeItemId
         BlockContentDialog(
-            dialogTitle = stringResource(R.string.editor_add_block_title),
+            dialogTitle = stringResource(
+                if (targetBeforeId != null) {
+                    R.string.editor_add_block_above_title
+                } else {
+                    R.string.editor_add_block_title
+                }
+            ),
             initialKind = EditableItemKind.PARAGRAPH,
             initialText = "",
             allowKindChange = true,
-            onDismiss = { showAddDialog = false },
+            onDismiss = {
+                insertBeforeItemId = null
+                showAddDialog = false
+            },
             onSave = { kind, text ->
-                onAddItem(kind, text)
+                onAddItem(kind, text, targetBeforeId)
+                insertBeforeItemId = null
                 showAddDialog = false
             },
         )
@@ -419,6 +443,7 @@ private fun EditableBlockCard(
     canMoveDown: Boolean,
     onToggleSelect: () -> Unit,
     onEdit: () -> Unit,
+    onAddAbove: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: () -> Unit,
@@ -505,48 +530,73 @@ private fun EditableBlockCard(
                 NotePreview(blocks = item.blocks)
             }
 
-            // Bottom action row: move up, move down, delete
+            // Bottom action row: add above on left; move up, move down, delete on right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp, bottom = 2.dp),
+                    .padding(start = 6.dp, end = 4.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = canMoveUp,
-                    modifier = Modifier.testTag("block_up_${item.id}"),
+                TextButton(
+                    onClick = onAddAbove,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("block_add_above_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ArrowUpward,
-                        contentDescription = stringResource(R.string.cd_move_up),
-                        modifier = Modifier.size(18.dp),
-                        tint = if (canMoveUp) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.35f),
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.cd_add_block_above),
+                        modifier = Modifier.size(16.dp),
+                        tint = cs.primary,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.action_add_above),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = cs.primary,
                     )
                 }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = canMoveDown,
-                    modifier = Modifier.testTag("block_down_${item.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ArrowDownward,
-                        contentDescription = stringResource(R.string.cd_move_down),
-                        modifier = Modifier.size(18.dp),
-                        tint = if (canMoveDown) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.35f),
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("block_delete_${item.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_delete_block),
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.onSurfaceVariant,
-                    )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onMoveUp,
+                        enabled = canMoveUp,
+                        modifier = Modifier.testTag("block_up_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ArrowUpward,
+                            contentDescription = stringResource(R.string.cd_move_up),
+                            modifier = Modifier.size(18.dp),
+                            tint = if (canMoveUp) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.35f),
+                        )
+                    }
+                    IconButton(
+                        onClick = onMoveDown,
+                        enabled = canMoveDown,
+                        modifier = Modifier.testTag("block_down_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ArrowDownward,
+                            contentDescription = stringResource(R.string.cd_move_down),
+                            modifier = Modifier.size(18.dp),
+                            tint = if (canMoveDown) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.35f),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("block_delete_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = stringResource(R.string.cd_delete_block),
+                            modifier = Modifier.size(18.dp),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

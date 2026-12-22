@@ -342,7 +342,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addItem(kind: EditableItemKind, rawText: String) {
+    fun addItem(kind: EditableItemKind, rawText: String, beforeItemId: Long? = null) {
         _uiState.update { state ->
             val parsedBlocks = EditableItemHelper.parseEditedText(kind, rawText, state.options)
             if (parsedBlocks.isEmpty()) return@update state
@@ -352,8 +352,19 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 blocks = parsedBlocks,
                 selected = true,
             )
+            val updatedList = state.editableItems.toMutableList()
+            val targetIdx = if (beforeItemId != null) {
+                updatedList.indexOfFirst { it.id == beforeItemId }
+            } else {
+                -1
+            }
+            if (targetIdx >= 0) {
+                updatedList.add(targetIdx, newItem)
+            } else {
+                updatedList.add(newItem)
+            }
             state.copy(
-                editableItems = state.editableItems + newItem,
+                editableItems = updatedList,
                 hasCustomEdits = true,
             )
         }
