@@ -58,11 +58,11 @@ private val DarkExtraColors = NoteFixExtraColors(
 val LocalNoteFixColors = staticCompositionLocalOf { LightExtraColors }
 
 private val LightColorScheme = lightColorScheme(
-    primary = Violet700,
+    primary = Slate900,
     onPrimary = Color.White,
-    primaryContainer = Violet100,
-    onPrimaryContainer = Violet800,
-    secondary = Violet500,
+    primaryContainer = Slate100,
+    onPrimaryContainer = Slate900,
+    secondary = Slate600,
     onSecondary = Color.White,
     background = LightBg,
     onBackground = LightTextPrimary,
@@ -76,12 +76,12 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Violet400,
-    onPrimary = Color(0xFF140D2B),
-    primaryContainer = Violet900,
-    onPrimaryContainer = Violet200,
-    secondary = Violet300,
-    onSecondary = Color(0xFF140D2B),
+    primary = DarkPrimary,
+    onPrimary = DarkBg,
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
+    secondary = DarkSecondary,
+    onSecondary = DarkBg,
     background = DarkBg,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,

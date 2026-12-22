@@ -580,7 +580,7 @@ private fun NoteFixTopBar(
                         Surface(
                             modifier = Modifier.size(32.dp),
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFEEF5FF),
+                            color = cs.surfaceVariant,
                             border = BorderStroke(1.dp, cs.outline),
                         ) {
                             Image(

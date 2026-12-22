@@ -37,10 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.NoteBlock
-import com.example.notefix.ui.theme.InterFamily
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.LoraFamily
+import com.example.notefix.ui.theme.PlusJakartaSansFamily
+import com.example.notefix.ui.theme.SourceSerifMathFamily
 
 @Composable
 fun NotePreview(
@@ -73,38 +74,17 @@ fun NotePreview(
                             .padding(top = topPad),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            if (block.level == 2) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(17.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(cs.primary.copy(alpha = 0.72f)),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(
-                                text = annotated,
-                                style = TextStyle(
-                                    fontFamily = InterFamily,
-                                    fontSize = size,
-                                    lineHeight = size * 1.32f,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface,
-                                    letterSpacing = (-0.3).sp,
-                                ),
-                            )
-                        }
-                        if (block.level == 1) {
-                            HorizontalDivider(
-                                color = cs.outline.copy(alpha = 0.9f),
-                                thickness = 1.dp,
-                            )
-                        }
+                        Text(
+                            text = annotated,
+                            style = TextStyle(
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = size,
+                                lineHeight = size * 1.3f,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                letterSpacing = (-0.4).sp,
+                            ),
+                        )
                     }
                 }
 
@@ -115,7 +95,7 @@ fun NotePreview(
                     Text(
                         text = annotated,
                         style = TextStyle(
-                            fontFamily = InterFamily,
+                            fontFamily = PlusJakartaSansFamily,
                             fontSize = 14.5.sp,
                             lineHeight = 23.sp,
                             color = colors.textBody,
@@ -127,38 +107,26 @@ fun NotePreview(
                     val annotated = remember(block.spans, cs.onSurface, colors.codeBg) {
                         buildSpannedText(block.spans, cs.onSurface, colors.codeBg)
                     }
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
                             .clip(RoundedCornerShape(10.dp))
                             .background(colors.mathBlockBg)
-                            .border(1.dp, cs.outline.copy(alpha = 0.85f), RoundedCornerShape(10.dp)),
+                            .border(1.dp, cs.outline, RoundedCornerShape(10.dp))
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.5.dp)
-                                .fillMaxHeight()
-                                .background(cs.primary.copy(alpha = 0.65f)),
+                        Text(
+                            text = annotated,
+                            textAlign = TextAlign.Center,
+                            style = TextStyle(
+                                fontFamily = SourceSerifMathFamily,
+                                fontSize = 15.5.sp,
+                                lineHeight = 24.sp,
+                                color = cs.onSurface,
+                            ),
                         )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = annotated,
-                                textAlign = TextAlign.Center,
-                                style = TextStyle(
-                                    fontFamily = LoraFamily,
-                                    fontSize = 15.5.sp,
-                                    lineHeight = 24.sp,
-                                    color = cs.onSurface,
-                                ),
-                            )
-                        }
                     }
                 }
 
@@ -208,11 +176,11 @@ fun NotePreview(
                             text = block.marker,
                             modifier = Modifier.width(if (block.ordered) 24.dp else 16.dp),
                             style = TextStyle(
-                                fontFamily = InterFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontSize = 14.sp,
                                 lineHeight = 22.5.sp,
-                                color = if (block.ordered) cs.primary else colors.textMuted,
-                                fontWeight = if (block.ordered) FontWeight.Bold else FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                fontWeight = FontWeight.Bold,
                             ),
                         )
                         Spacer(modifier = Modifier.width(2.dp))
@@ -220,7 +188,7 @@ fun NotePreview(
                             text = annotated,
                             modifier = Modifier.weight(1f),
                             style = TextStyle(
-                                fontFamily = InterFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontSize = 14.5.sp,
                                 lineHeight = 22.5.sp,
                                 color = colors.textBody,
@@ -291,7 +259,7 @@ private fun PreviewTable(block: NoteBlock.Table) {
                             .width(colWidths[c])
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         style = TextStyle(
-                            fontFamily = InterFamily,
+                            fontFamily = PlusJakartaSansFamily,
                             fontSize = 12.5.sp,
                             lineHeight = 17.sp,
                             fontWeight = FontWeight.Bold,
@@ -321,7 +289,7 @@ private fun PreviewTable(block: NoteBlock.Table) {
                                 .width(colWidths[c])
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             style = TextStyle(
-                                fontFamily = InterFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontSize = 13.sp,
                                 lineHeight = 18.5.sp,
                                 color = colors.textBody,

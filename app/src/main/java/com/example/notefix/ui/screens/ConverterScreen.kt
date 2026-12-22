@@ -294,7 +294,7 @@ private fun InputEditorPane(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = stringResource(R.string.clear_label),
                             modifier = Modifier.size(18.dp),
-                            tint = if (hasContent) colors.danger else colors.textMuted.copy(alpha = 0.4f),
+                            tint = if (hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -392,9 +392,8 @@ private fun OutputViewerPane(
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(cs.surfaceVariant)
-                            .border(1.dp, cs.outline, RoundedCornerShape(7.dp))
                             .padding(2.dp)
                             .horizontalScroll(rememberScrollState()),
                     ) {
@@ -581,13 +580,17 @@ private fun ViewToggleChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    val activeShape = RoundedCornerShape(6.dp)
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(5.dp))
+            .clip(activeShape)
             .background(if (selected) colors.segmentActive else cs.surfaceVariant)
+            .then(
+                if (selected) Modifier.border(0.75.dp, cs.outline.copy(alpha = 0.85f), activeShape) else Modifier
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
