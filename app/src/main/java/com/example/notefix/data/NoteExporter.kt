@@ -44,7 +44,7 @@ object NoteExporter {
     private const val PDF_MARGIN_H = 40f
     private const val PDF_MARGIN_TOP = 42f
     private const val PDF_MARGIN_BOTTOM = 42f
-    private const val STUDY_MARGIN_RATIO = 0.24f
+    private const val STUDY_MARGIN_RATIO = 0.28f
 
     private const val IMAGE_WIDTH = 1200
     private const val IMAGE_PADDING_H = 68f
@@ -75,22 +75,22 @@ object NoteExporter {
 
     fun paletteFor(style: ExportPaperStyle): PaperPalette = when (style) {
         ExportPaperStyle.IVORY -> PaperPalette(
-            bg = Color.parseColor("#FAF6EE"),
+            bg = Color.parseColor("#FAF5EB"),
             marginBandBg = null,
             marginDivider = null,
             marginCueLine = null,
             dotGridColor = null,
-            accentBar = Color.parseColor("#4A4366"),
-            cardBg = Color.parseColor("#FFFEFA"),
-            headerBg = Color.parseColor("#EFECE2"),
-            zebraBg = Color.parseColor("#F4F0E6"),
-            mathBg = Color.parseColor("#F2EEE4"),
-            codeBg = Color.parseColor("#E9E4D8"),
-            border = Color.parseColor("#D8D1C2"),
-            borderSubtle = Color.parseColor("#E8E2D5"),
-            textPrimary = Color.parseColor("#211E2B"),
-            textBody = Color.parseColor("#34303F"),
-            textMuted = Color.parseColor("#78726A"),
+            accentBar = Color.parseColor("#1E2B43"),
+            cardBg = Color.parseColor("#FFFDF8"),
+            headerBg = Color.parseColor("#F0EADF"),
+            zebraBg = Color.parseColor("#F4EFE5"),
+            mathBg = Color.parseColor("#F2ECE1"),
+            codeBg = Color.parseColor("#EAE3D5"),
+            border = Color.parseColor("#DCD3C3"),
+            borderSubtle = Color.parseColor("#EAE3D5"),
+            textPrimary = Color.parseColor("#1A2233"),
+            textBody = Color.parseColor("#2E3440"),
+            textMuted = Color.parseColor("#746E64"),
         )
 
         ExportPaperStyle.CRISP_WHITE -> PaperPalette(
@@ -113,22 +113,22 @@ object NoteExporter {
         )
 
         ExportPaperStyle.STUDY_MARGIN -> PaperPalette(
-            bg = Color.parseColor("#FBF7F0"),
-            marginBandBg = Color.parseColor("#EFE5D2"),
-            marginDivider = Color.parseColor("#D1BFA2"),
-            marginCueLine = Color.parseColor("#E2D5BF"),
+            bg = Color.parseColor("#FBF4E6"),
+            marginBandBg = Color.parseColor("#E8DAC3"),
+            marginDivider = Color.parseColor("#D3C1A3"),
+            marginCueLine = null,
             dotGridColor = null,
-            accentBar = Color.parseColor("#966D3F"),
-            cardBg = Color.parseColor("#FFFCF6"),
-            headerBg = Color.parseColor("#F1E8DA"),
-            zebraBg = Color.parseColor("#F6EFE3"),
-            mathBg = Color.parseColor("#F4EDE1"),
-            codeBg = Color.parseColor("#E9DFCE"),
-            border = Color.parseColor("#D8CCB8"),
-            borderSubtle = Color.parseColor("#E7DDD0"),
-            textPrimary = Color.parseColor("#2B231A"),
-            textBody = Color.parseColor("#3D3327"),
-            textMuted = Color.parseColor("#837360"),
+            accentBar = Color.parseColor("#8B5A1F"),
+            cardBg = Color.parseColor("#FFFBF2"),
+            headerBg = Color.parseColor("#F0E4CE"),
+            zebraBg = Color.parseColor("#F5EBDA"),
+            mathBg = Color.parseColor("#F3E9D8"),
+            codeBg = Color.parseColor("#E8DAC3"),
+            border = Color.parseColor("#D3C1A3"),
+            borderSubtle = Color.parseColor("#E6DAC5"),
+            textPrimary = Color.parseColor("#2B2014"),
+            textBody = Color.parseColor("#3D3122"),
+            textMuted = Color.parseColor("#7D6B55"),
         )
 
         ExportPaperStyle.LINED_GRID -> PaperPalette(
@@ -148,25 +148,6 @@ object NoteExporter {
             textPrimary = Color.parseColor("#1B2130"),
             textBody = Color.parseColor("#2D3547"),
             textMuted = Color.parseColor("#6E778C"),
-        )
-
-        ExportPaperStyle.SOFT_SAGE -> PaperPalette(
-            bg = Color.parseColor("#F2F6F3"),
-            marginBandBg = null,
-            marginDivider = null,
-            marginCueLine = null,
-            dotGridColor = null,
-            accentBar = Color.parseColor("#4B6B5A"),
-            cardBg = Color.parseColor("#F9FCFA"),
-            headerBg = Color.parseColor("#E3ECE6"),
-            zebraBg = Color.parseColor("#ECF2EE"),
-            mathBg = Color.parseColor("#E7EFEA"),
-            codeBg = Color.parseColor("#DCE7E0"),
-            border = Color.parseColor("#C7D6CC"),
-            borderSubtle = Color.parseColor("#DCE7DF"),
-            textPrimary = Color.parseColor("#1D2A23"),
-            textBody = Color.parseColor("#2E3D35"),
-            textMuted = Color.parseColor("#687A70"),
         )
 
         ExportPaperStyle.MIDNIGHT -> PaperPalette(

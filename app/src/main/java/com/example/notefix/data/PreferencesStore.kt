@@ -17,7 +17,8 @@ class PreferencesStore(context: Context) {
 
     fun loadOptions(): FixOptions {
         val modeName = prefs.getString(KEY_OUTPUT_MODE, OutputMode.UNICODE.name)
-        val mode = OutputMode.entries.firstOrNull { it.name == modeName } ?: OutputMode.UNICODE
+        val parsedMode = OutputMode.entries.firstOrNull { it.name == modeName } ?: OutputMode.UNICODE
+        val mode = if (parsedMode == OutputMode.MARKDOWN) OutputMode.UNICODE else parsedMode
         return FixOptions(
             outputMode = mode,
             convertScripts = prefs.getBoolean(KEY_CONVERT_SCRIPTS, true),

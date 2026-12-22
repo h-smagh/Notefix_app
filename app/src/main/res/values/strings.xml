@@ -113,6 +113,8 @@
     <string name="studio_section_card_size">Card Ratio</string>
     <string name="studio_section_paper_style">Paper Style</string>
     <string name="studio_section_typography">Typography</string>
+    <string name="studio_label_font_style">Font style</string>
+    <string name="studio_label_font_size">Font size</string>
     <string name="studio_section_formatting">Formatting Options</string>
     <string name="studio_opt_header">Document header</string>
     <string name="studio_opt_citations">Source citations</string>

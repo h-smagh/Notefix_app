@@ -595,7 +595,7 @@ fun ExportStudioScreen(
                         }
                     }
 
-                    // 6 Rich Paper Style visual swatches
+                    // Paper Style visual swatches
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(R.string.studio_section_paper_style),
@@ -619,36 +619,56 @@ fun ExportStudioScreen(
                         }
                     }
 
-                    // Typography & text size
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Typography: Font style & Font size
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = stringResource(R.string.studio_section_typography),
                             style = MaterialTheme.typography.labelLarge,
                             color = cs.onSurface,
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExportFontStyle.entries.forEach { font ->
-                                StudioChoiceChip(
-                                    label = font.label,
-                                    selected = config.fontStyle == font,
-                                    onClick = { onUpdateConfig(config.copy(fontStyle = font)) },
-                                    testTag = "font_${font.name.lowercase()}",
-                                )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.studio_label_font_style),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ExportFontStyle.entries.forEach { font ->
+                                    StudioChoiceChip(
+                                        label = font.label,
+                                        selected = config.fontStyle == font,
+                                        onClick = { onUpdateConfig(config.copy(fontStyle = font)) },
+                                        testTag = "font_${font.name.lowercase()}",
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            ExportTextSize.entries.forEach { textSize ->
-                                StudioChoiceChip(
-                                    label = textSize.label,
-                                    selected = config.textSize == textSize,
-                                    onClick = { onUpdateConfig(config.copy(textSize = textSize)) },
-                                    testTag = "size_${textSize.name.lowercase()}",
-                                )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.studio_label_font_size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ExportTextSize.entries.forEach { textSize ->
+                                    StudioChoiceChip(
+                                        label = textSize.label,
+                                        selected = config.textSize == textSize,
+                                        onClick = { onUpdateConfig(config.copy(textSize = textSize)) },
+                                        testTag = "size_${textSize.name.lowercase()}",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -968,6 +988,7 @@ private fun StudioChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     testTag: String,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -977,21 +998,26 @@ private fun StudioChoiceChip(
             1.dp,
             if (selected) cs.primary.copy(alpha = 0.55f) else cs.outline,
         ),
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            maxLines = 1,
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -1023,60 +1049,60 @@ private fun PaperStyleSwatch(
             modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Miniature authentic paper preview
+            // Clean miniature paper swatch matching Export Studio style cards
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(Color(palette.bg))
-                    .border(1.dp, Color(palette.border), RoundedCornerShape(7.dp)),
+                    .border(1.dp, Color(palette.border), RoundedCornerShape(8.dp)),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
+                    val barHeight = h * 0.20f
 
-                    // Dot Grid dots
+                    // Subtle Dot Grid pattern
                     palette.dotGridColor?.let { dotInt ->
                         val dotCol = Color(dotInt)
-                        var gx = 10f
-                        while (gx < w - 4f) {
-                            var gy = 14f
-                            while (gy < h - 4f) {
-                                drawCircle(dotCol, radius = 1.15f, center = Offset(gx, gy))
-                                gy += 11f
+                        val step = 9.dp.toPx()
+                        val radius = 1.dp.toPx()
+                        var gx = step
+                        while (gx < w - step * 0.4f) {
+                            var gy = barHeight + step * 0.7f
+                            while (gy < h - step * 0.4f) {
+                                drawCircle(dotCol, radius = radius, center = Offset(gx, gy))
+                                gy += step
                             }
-                            gx += 11f
+                            gx += step
                         }
                     }
 
-                    // Study Margin band + cue lines
+                    // Clean solid Study Margin band (no horizontal cue lines)
                     palette.marginBandBg?.let { bandInt ->
                         val bx = w * 0.68f
-                        drawRect(Color(bandInt), topLeft = Offset(bx, 0f), size = androidx.compose.ui.geometry.Size(w - bx, h))
-                        palette.marginCueLine?.let { cueInt ->
-                            val cueCol = Color(cueInt)
-                            var cy = 22f
-                            while (cy < h - 8f) {
-                                drawLine(cueCol, Offset(bx + 6f, cy), Offset(w - 6f, cy), strokeWidth = 1f)
-                                cy += 10f
-                            }
-                        }
+                        drawRect(
+                            color = Color(bandInt),
+                            topLeft = Offset(bx, 0f),
+                            size = androidx.compose.ui.geometry.Size(w - bx, h),
+                        )
                         palette.marginDivider?.let { divInt ->
-                            drawLine(Color(divInt), Offset(bx, 0f), Offset(bx, h), strokeWidth = 1.2f)
+                            drawLine(
+                                color = Color(divInt),
+                                start = Offset(bx, 0f),
+                                end = Offset(bx, h),
+                                strokeWidth = 1.dp.toPx(),
+                            )
                         }
                     }
 
-                    // Miniature top accent bar
-                    drawRect(Color(palette.accentBar), topLeft = Offset.Zero, size = androidx.compose.ui.geometry.Size(w, 10f))
-
-                    // Miniature text lines simulating styled content
-                    val lineRight = if (palette.marginBandBg != null) w * 0.60f else w - 16f
-                    val titleCol = Color(palette.textPrimary).copy(alpha = 0.78f)
-                    val bodyCol = Color(palette.textMuted).copy(alpha = 0.48f)
-                    drawLine(titleCol, Offset(14f, 24f), Offset(minOf(lineRight, 68f), 24f), strokeWidth = 4f)
-                    drawLine(bodyCol, Offset(14f, 36f), Offset(lineRight, 36f), strokeWidth = 2.6f)
-                    drawLine(bodyCol, Offset(14f, 46f), Offset(lineRight * 0.85f, 46f), strokeWidth = 2.6f)
+                    // Crisp top accent bar
+                    drawRect(
+                        color = Color(palette.accentBar),
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(w, barHeight),
+                    )
                 }
             }
 

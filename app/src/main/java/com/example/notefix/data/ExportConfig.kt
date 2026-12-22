@@ -21,7 +21,6 @@ enum class ExportPaperStyle(val label: String, val subtitle: String) {
     CRISP_WHITE("Crisp White", "Studio clean"),
     STUDY_MARGIN("Study Margin", "Note band"),
     LINED_GRID("Dot Grid", "Subtle dots"),
-    SOFT_SAGE("Soft Sage", "Calm green"),
     MIDNIGHT("Midnight", "Dark navy"),
 }
 

@@ -520,12 +520,6 @@ private fun NoteFixApp(
                                 onSaveToFile = {
                                     saveFileLauncher.launch("${state.safeFileBaseName}.${state.exportExtension}")
                                 },
-                                onSavePdf = {
-                                    savePdfLauncher.launch("${state.safeFileBaseName}.pdf")
-                                },
-                                onSaveImage = {
-                                    saveImageLauncher.launch("${state.safeFileBaseName}.png")
-                                },
                                 onOpenEditor = viewModel::openEditor,
                                 onOpenExportStudio = { viewModel.openExportStudio(fromEditor = false) },
                                 onShowMessage = showMessage,
