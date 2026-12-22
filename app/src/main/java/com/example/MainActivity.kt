@@ -517,9 +517,6 @@ private fun NoteFixApp(
                                 onClearInput = viewModel::clearInput,
                                 onSelectOutputMode = viewModel::setOutputMode,
                                 onSelectOutputViewMode = viewModel::setOutputViewMode,
-                                onSaveToFile = {
-                                    saveFileLauncher.launch("${state.safeFileBaseName}.${state.exportExtension}")
-                                },
                                 onOpenEditor = viewModel::openEditor,
                                 onOpenExportStudio = { viewModel.openExportStudio(fromEditor = false) },
                                 onShowMessage = showMessage,

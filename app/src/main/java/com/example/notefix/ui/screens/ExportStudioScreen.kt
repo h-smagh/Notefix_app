@@ -1061,9 +1061,9 @@ private fun PaperStyleSwatch(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val barHeight = h * 0.20f
+                    val barHeight = if (palette.editorialMode) 2.dp.toPx() else h * 0.20f
 
-                    // Subtle Dot Grid pattern
+                    // Subtle full-page Dot Grid pattern (Dot Grid paper style)
                     palette.dotGridColor?.let { dotInt ->
                         val dotCol = Color(dotInt)
                         val step = 9.dp.toPx()
@@ -1079,30 +1079,77 @@ private fun PaperStyleSwatch(
                         }
                     }
 
-                    // Clean solid Study Margin band (no horizontal cue lines)
-                    palette.marginBandBg?.let { bandInt ->
+                    // Study Margin clean dot-grid side column (no filled brown rectangle)
+                    if (palette.hasMarginColumn) {
                         val bx = w * 0.68f
-                        drawRect(
-                            color = Color(bandInt),
-                            topLeft = Offset(bx, 0f),
-                            size = androidx.compose.ui.geometry.Size(w - bx, h),
-                        )
+                        palette.marginBandBg?.let { bandInt ->
+                            drawRect(
+                                color = Color(bandInt),
+                                topLeft = Offset(bx, 0f),
+                                size = androidx.compose.ui.geometry.Size(w - bx, h),
+                            )
+                        }
+                        palette.marginDotColor?.let { dotInt ->
+                            val dotCol = Color(dotInt)
+                            val step = 7.dp.toPx()
+                            val radius = 0.9.dp.toPx()
+                            var gx = bx + 6.dp.toPx()
+                            while (gx < w - 4.dp.toPx()) {
+                                var gy = 10.dp.toPx()
+                                while (gy < h - 5.dp.toPx()) {
+                                    drawCircle(dotCol, radius = radius, center = Offset(gx, gy))
+                                    gy += step
+                                }
+                                gx += step
+                            }
+                        }
                         palette.marginDivider?.let { divInt ->
+                            val inset = if (palette.editorialMode) 6.dp.toPx() else 0f
                             drawLine(
                                 color = Color(divInt),
-                                start = Offset(bx, 0f),
-                                end = Offset(bx, h),
+                                start = Offset(bx, inset),
+                                end = Offset(bx, h - inset),
                                 strokeWidth = 1.dp.toPx(),
                             )
                         }
                     }
 
-                    // Crisp top accent bar
+                    // Hairline top bar in editorial styles, crisp stripe in others
                     drawRect(
                         color = Color(palette.accentBar),
                         topLeft = Offset.Zero,
                         size = androidx.compose.ui.geometry.Size(w, barHeight),
                     )
+
+                    // Subtle editorial heading underline cue for Ivory Paper & Study Margin
+                    if (palette.editorialMode) {
+                        val lineRight = if (palette.hasMarginColumn) w * 0.60f else w - 12.dp.toPx()
+                        val leftX = 10.dp.toPx()
+                        drawLine(
+                            color = Color(palette.textPrimary).copy(alpha = 0.8f),
+                            start = Offset(leftX, 16.dp.toPx()),
+                            end = Offset(minOf(lineRight, leftX + 34.dp.toPx()), 16.dp.toPx()),
+                            strokeWidth = 2.4.dp.toPx(),
+                        )
+                        drawLine(
+                            color = Color(palette.border),
+                            start = Offset(leftX, 22.dp.toPx()),
+                            end = Offset(lineRight, 22.dp.toPx()),
+                            strokeWidth = 0.9.dp.toPx(),
+                        )
+                        drawLine(
+                            color = Color(palette.textPrimary).copy(alpha = 0.48f),
+                            start = Offset(leftX, 32.dp.toPx()),
+                            end = Offset(minOf(lineRight, leftX + 26.dp.toPx()), 32.dp.toPx()),
+                            strokeWidth = 1.8.dp.toPx(),
+                        )
+                        drawLine(
+                            color = Color(palette.border),
+                            start = Offset(leftX, 37.dp.toPx()),
+                            end = Offset(leftX + (lineRight - leftX) * 0.55f, 37.dp.toPx()),
+                            strokeWidth = 0.8.dp.toPx(),
+                        )
+                    }
                 }
             }
 

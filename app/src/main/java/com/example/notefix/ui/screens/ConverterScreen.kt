@@ -32,14 +32,10 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,7 +81,6 @@ fun ConverterScreen(
     onClearInput: () -> Unit,
     onSelectOutputMode: (OutputMode) -> Unit,
     onSelectOutputViewMode: (OutputViewMode) -> Unit,
-    onSaveToFile: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenExportStudio: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -172,12 +167,8 @@ fun ConverterScreen(
                             plainCopied = true
                         }
                     },
-                    onSaveToFile = onSaveToFile,
                     onOpenEditor = onOpenEditor,
                     onOpenExportStudio = onOpenExportStudio,
-                    onShare = {
-                        ClipboardHelper.shareText(context, state.exportPayload, state.documentTitle)
-                    },
                     modifier = paneMod,
                 )
             }
@@ -404,22 +395,18 @@ private fun OutputViewerPane(
     plainCopied: Boolean,
     onSelectViewMode: (OutputViewMode) -> Unit,
     onCopyPlain: () -> Unit,
-    onSaveToFile: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenExportStudio: () -> Unit,
-    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val shape = RoundedCornerShape(12.dp)
-    var exportMenuExpanded by remember { mutableStateOf(false) }
     val sourceLabel = when (state.options.outputMode) {
         OutputMode.RICHTEXT -> stringResource(R.string.source_html_label)
         OutputMode.MARKDOWN -> stringResource(R.string.source_markdown_label)
         OutputMode.UNICODE -> stringResource(R.string.source_plain_label)
     }
-    val textExtLabel = state.exportExtension.uppercase()
 
     Surface(
         modifier = modifier,
@@ -481,83 +468,6 @@ private fun OutputViewerPane(
                             contentDescription = stringResource(R.string.copy_plain),
                             modifier = Modifier.size(18.dp),
                             tint = if (plainCopied) cs.primary else if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
-                        )
-                    }
-                    Box {
-                        IconButton(
-                            onClick = { exportMenuExpanded = true },
-                            enabled = state.hasContent,
-                            modifier = Modifier.testTag("save_file_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = stringResource(R.string.save_note_cd),
-                                modifier = Modifier.size(18.dp),
-                                tint = if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = exportMenuExpanded,
-                            onDismissRequest = { exportMenuExpanded = false },
-                            containerColor = cs.surface,
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.export_studio_menu),
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = cs.primary,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Palette,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                    )
-                                },
-                                onClick = {
-                                    exportMenuExpanded = false
-                                    onOpenExportStudio()
-                                },
-                                modifier = Modifier.testTag("export_studio_item"),
-                            )
-                            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.export_text, textExtLabel),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Description,
-                                        contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
-                                    )
-                                },
-                                onClick = {
-                                    exportMenuExpanded = false
-                                    onSaveToFile()
-                                },
-                                modifier = Modifier.testTag("export_text_item"),
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onShare,
-                        enabled = state.hasContent,
-                        modifier = Modifier.testTag("share_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = stringResource(R.string.share_note_cd),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
                         )
                     }
                 }
