@@ -17,9 +17,9 @@ enum class ExportPageSize(val label: String, val widthPt: Int, val heightPt: Int
 }
 
 enum class ExportPaperStyle(val label: String, val subtitle: String) {
-    CRISP_WHITE("Crisp White", "Studio clean"),
     IVORY("Ivory Paper", "Editorial cream"),
     STUDY_MARGIN("Study Margin", "Dot notes band"),
+    CRISP_WHITE("Crisp White", "Studio clean"),
     LINED_GRID("Dot Grid", "Subtle dots"),
     ECLIPSE("Eclipse", "Night slate"),
     MIDNIGHT("Midnight", "Dark navy"),
