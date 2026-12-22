@@ -83,9 +83,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.notefix.data.ClipboardHelper
 import com.example.notefix.data.NoteExporter
 import com.example.notefix.engine.OutputMode
+import com.example.notefix.ui.AppOverlay
 import com.example.notefix.ui.AppTab
 import com.example.notefix.ui.NoteFixViewModel
+import com.example.notefix.ui.screens.BlockEditorScreen
 import com.example.notefix.ui.screens.ConverterScreen
+import com.example.notefix.ui.screens.ExportStudioScreen
 import com.example.notefix.ui.screens.SettingsScreen
 import com.example.notefix.ui.screens.SymbolGuideScreen
 import com.example.notefix.ui.theme.LocalNoteFixColors
@@ -153,7 +156,10 @@ private fun NoteFixApp(
     val savedMsg = stringResource(R.string.snackbar_saved_file)
     val savedPdfMsg = stringResource(R.string.snackbar_saved_pdf)
     val savedImageMsg = stringResource(R.string.snackbar_saved_image)
+    val savedCardsFormat = stringResource(R.string.snackbar_saved_cards)
     val saveFailedMsg = stringResource(R.string.snackbar_save_failed)
+
+    var pendingCardIndex by remember { mutableStateOf(0) }
 
     val saveFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(state.exportMimeType),
@@ -179,12 +185,20 @@ private fun NoteFixApp(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
         if (uri != null) {
-            val blocksSnapshot = state.result.blocks
+            val blocksSnapshot = state.activeExportBlocks
+            val titleSnapshot = state.documentTitle
+            val configSnapshot = state.exportConfig
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     try {
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            NoteExporter.exportPdf(context, blocksSnapshot, stream)
+                            NoteExporter.exportPdf(
+                                context = context,
+                                blocks = blocksSnapshot,
+                                title = titleSnapshot,
+                                config = configSnapshot,
+                                outputStream = stream,
+                            )
                         }
                         true
                     } catch (_: Exception) {
@@ -200,13 +214,20 @@ private fun NoteFixApp(
         contract = ActivityResultContracts.CreateDocument("image/png"),
     ) { uri ->
         if (uri != null) {
-            val blocksSnapshot = state.result.blocks
-            val darkSnapshot = state.darkMode
+            val blocksSnapshot = state.activeExportBlocks
+            val titleSnapshot = state.documentTitle
+            val configSnapshot = state.exportConfig
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     try {
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            NoteExporter.exportPng(context, blocksSnapshot, darkSnapshot, stream)
+                            NoteExporter.exportPng(
+                                context = context,
+                                blocks = blocksSnapshot,
+                                title = titleSnapshot,
+                                config = configSnapshot,
+                                outputStream = stream,
+                            )
                         }
                         true
                     } catch (_: Exception) {
@@ -218,7 +239,74 @@ private fun NoteFixApp(
         }
     }
 
-    if (state.currentTab != AppTab.CONVERTER) {
+    val saveCardLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png"),
+    ) { uri ->
+        if (uri != null) {
+            val blocksSnapshot = state.activeExportBlocks
+            val titleSnapshot = state.documentTitle
+            val configSnapshot = state.exportConfig
+            val indexSnapshot = pendingCardIndex
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            NoteExporter.exportPngCard(
+                                context = context,
+                                blocks = blocksSnapshot,
+                                title = titleSnapshot,
+                                config = configSnapshot,
+                                cardIndex = indexSnapshot,
+                                outputStream = stream,
+                            )
+                        }
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                snackbarHostState.showSnackbar(if (ok) savedImageMsg else saveFailedMsg)
+            }
+        }
+    }
+
+    val saveAllCardsFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            val blocksSnapshot = state.activeExportBlocks
+            val titleSnapshot = state.documentTitle
+            val configSnapshot = state.exportConfig
+            val baseNameSnapshot = state.safeFileBaseName
+            scope.launch {
+                val count = withContext(Dispatchers.IO) {
+                    try {
+                        NoteExporter.exportAllPngCardsToTree(
+                            context = context,
+                            blocks = blocksSnapshot,
+                            title = titleSnapshot,
+                            config = configSnapshot,
+                            baseName = baseNameSnapshot,
+                            treeUri = treeUri,
+                        )
+                    } catch (_: Exception) {
+                        0
+                    }
+                }
+                if (count > 0) {
+                    snackbarHostState.showSnackbar(savedCardsFormat.format(count))
+                } else {
+                    snackbarHostState.showSnackbar(saveFailedMsg)
+                }
+            }
+        }
+    }
+
+    if (state.overlay != AppOverlay.NONE) {
+        BackHandler {
+            viewModel.navigateBackFromOverlay()
+        }
+    } else if (state.currentTab != AppTab.CONVERTER) {
         BackHandler {
             viewModel.selectTab(AppTab.CONVERTER)
         }
@@ -239,6 +327,73 @@ private fun NoteFixApp(
             }
             if (ok) copied = true
         }
+    }
+
+    if (state.overlay == AppOverlay.EDITOR) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            BlockEditorScreen(
+                documentTitle = state.documentTitle,
+                items = state.editableItems,
+                onBack = viewModel::navigateBackFromOverlay,
+                onUpdateTitle = viewModel::updateDocumentTitle,
+                onToggleSelect = viewModel::toggleItemSelection,
+                onSelectAll = viewModel::selectAllItems,
+                onClearSelection = viewModel::clearItemSelection,
+                onSelectByKind = viewModel::selectItemsByKind,
+                onMoveUp = viewModel::moveItemUp,
+                onMoveDown = viewModel::moveItemDown,
+                onDelete = viewModel::deleteItem,
+                onSaveEdit = viewModel::updateItem,
+                onAddItem = viewModel::addItem,
+                onOpenExportStudio = { viewModel.openExportStudio(fromEditor = true) },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 84.dp),
+            )
+        }
+        return
+    }
+
+    if (state.overlay == AppOverlay.EXPORT_STUDIO) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ExportStudioScreen(
+                documentTitle = state.documentTitle,
+                itemCount = if (state.editableItems.isNotEmpty()) state.selectedItemCount else state.activeExportBlocks.size,
+                blocks = state.activeExportBlocks,
+                noteSourceText = state.sourceText,
+                noteExtension = state.exportExtension,
+                config = state.exportConfig,
+                onBack = viewModel::navigateBackFromOverlay,
+                onUpdateConfig = viewModel::updateExportConfig,
+                onExportPdf = {
+                    savePdfLauncher.launch("${state.safeFileBaseName}.pdf")
+                },
+                onExportLongPng = {
+                    saveImageLauncher.launch("${state.safeFileBaseName}.png")
+                },
+                onExportPngCard = { cardIndex ->
+                    pendingCardIndex = cardIndex
+                    val num = String.format(java.util.Locale.US, "%02d", cardIndex + 1)
+                    saveCardLauncher.launch("${state.safeFileBaseName}-card-$num.png")
+                },
+                onExportAllPngCards = {
+                    saveAllCardsFolderLauncher.launch(null)
+                },
+                onExportNote = {
+                    saveFileLauncher.launch("${state.safeFileBaseName}.${state.exportExtension}")
+                },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 84.dp),
+            )
+        }
+        return
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -363,14 +518,16 @@ private fun NoteFixApp(
                                 onSelectOutputMode = viewModel::setOutputMode,
                                 onSelectOutputViewMode = viewModel::setOutputViewMode,
                                 onSaveToFile = {
-                                    saveFileLauncher.launch("notebooklm-fixed-note.${state.exportExtension}")
+                                    saveFileLauncher.launch("${state.safeFileBaseName}.${state.exportExtension}")
                                 },
                                 onSavePdf = {
-                                    savePdfLauncher.launch("notebooklm-fixed-note.pdf")
+                                    savePdfLauncher.launch("${state.safeFileBaseName}.pdf")
                                 },
                                 onSaveImage = {
-                                    saveImageLauncher.launch("notebooklm-fixed-note.png")
+                                    saveImageLauncher.launch("${state.safeFileBaseName}.png")
                                 },
+                                onOpenEditor = viewModel::openEditor,
+                                onOpenExportStudio = { viewModel.openExportStudio(fromEditor = false) },
                                 onShowMessage = showMessage,
                             )
 

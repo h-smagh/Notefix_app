@@ -33,15 +33,20 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,6 +90,8 @@ fun ConverterScreen(
     onSaveToFile: () -> Unit,
     onSavePdf: () -> Unit,
     onSaveImage: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onOpenExportStudio: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -172,8 +179,9 @@ fun ConverterScreen(
                     onSaveToFile = onSaveToFile,
                     onSavePdf = onSavePdf,
                     onSaveImage = onSaveImage,
+                    onOpenExportStudio = onOpenExportStudio,
                     onShare = {
-                        ClipboardHelper.shareText(context, state.exportPayload, "Fixed Note")
+                        ClipboardHelper.shareText(context, state.exportPayload, state.documentTitle)
                     },
                     modifier = paneMod,
                 )
@@ -195,6 +203,64 @@ fun ConverterScreen(
                 ) {
                     inputPane(Modifier.fillMaxWidth())
                     outputPane(Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        // Quick entry to Block Editor & Export Studio when note content is present
+        if (state.hasContent) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onOpenEditor,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, cs.outline),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_editor_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EditNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = cs.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.action_edit_blocks),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
+                Button(
+                    onClick = onOpenExportStudio,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_export_studio_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.action_export_studio),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -405,6 +471,7 @@ private fun OutputViewerPane(
     onSaveToFile: () -> Unit,
     onSavePdf: () -> Unit,
     onSaveImage: () -> Unit,
+    onOpenExportStudio: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -499,6 +566,30 @@ private fun OutputViewerPane(
                             onDismissRequest = { exportMenuExpanded = false },
                             containerColor = cs.surface,
                         ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.export_studio_menu),
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = cs.primary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Palette,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                    )
+                                },
+                                onClick = {
+                                    exportMenuExpanded = false
+                                    onOpenExportStudio()
+                                },
+                                modifier = Modifier.testTag("export_studio_item"),
+                            )
+                            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
                             DropdownMenuItem(
                                 text = {
                                     Text(

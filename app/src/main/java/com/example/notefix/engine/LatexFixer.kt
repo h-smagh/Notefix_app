@@ -29,8 +29,10 @@ object LatexFixer {
     private val UL_REGEX = Regex("^[-*•◦▪]\\s+(.+)$")
     private val OL_REGEX = Regex("^(\\d+)[.)]\\s+(.+)$")
     private val INLINE_CODE_REGEX = Regex("`([^`]+)`")
-    private val INLINE_BOLD_REGEX = Regex("\\*\\*([^*]+)\\*\\*")
-    private val INLINE_ITALIC_REGEX = Regex("(^|[\\s(])\\*([^*\\n]+)\\*(?=[\\s).,;:!?]|$)")
+    private val INLINE_BOLD_ITALIC_REGEX = Regex("\\*\\*\\*(\\S(?:[^\\n]*?\\S)?)\\*\\*\\*")
+    private val INLINE_BOLD_REGEX = Regex("\\*\\*(\\S(?:[^\\n]*?\\S)?)\\*\\*")
+    private val INLINE_BOLD_UNDERSCORE_REGEX = Regex("(?<!\\w)__(\\S(?:[^\\n]*?\\S)?)__(?!\\w)")
+    private val INLINE_ITALIC_REGEX = Regex("(^|[\\s(\\[])\\*(\\S(?:[^*\\n]*?\\S)?)\\*(?=[\\s).,;:!?\\]—–-]|$)")
     private val LEADING_WS_REGEX = Regex("^(\\s*)")
 
     private class MutableStats {
@@ -565,14 +567,18 @@ object LatexFixer {
     private fun formatInlineMarkdownToHtml(text: String): String {
         var escaped = escapeHtml(text)
         escaped = INLINE_CODE_REGEX.replace(escaped) { "<code>${it.groupValues[1]}</code>" }
+        escaped = INLINE_BOLD_ITALIC_REGEX.replace(escaped) { "<strong><em>${it.groupValues[1]}</em></strong>" }
         escaped = INLINE_BOLD_REGEX.replace(escaped) { "<strong>${it.groupValues[1]}</strong>" }
+        escaped = INLINE_BOLD_UNDERSCORE_REGEX.replace(escaped) { "<strong>${it.groupValues[1]}</strong>" }
         escaped = INLINE_ITALIC_REGEX.replace(escaped) { "${it.groupValues[1]}<em>${it.groupValues[2]}</em>" }
         return materializeSentinelsToHtml(escaped)
     }
 
     private fun formatInlineMarkdownToPlain(text: String): String =
         stripSentinels(text)
+            .replace(INLINE_BOLD_ITALIC_REGEX) { it.groupValues[1] }
             .replace(INLINE_BOLD_REGEX) { it.groupValues[1] }
+            .replace(INLINE_BOLD_UNDERSCORE_REGEX) { it.groupValues[1] }
             .replace(INLINE_ITALIC_REGEX) { "${it.groupValues[1]}${it.groupValues[2]}" }
             .replace(INLINE_CODE_REGEX) { it.groupValues[1] }
 
@@ -604,10 +610,12 @@ object LatexFixer {
             }
         }
 
-        // Convert markdown **, *, ` to sentinel-friendly pass first
+        // Convert markdown ***, **, __, *, ` to sentinel-friendly pass first
         var s = text
         s = INLINE_CODE_REGEX.replace(s) { "\u0001C\u0002${it.groupValues[1]}\u0001/C\u0002" }
+        s = INLINE_BOLD_ITALIC_REGEX.replace(s) { "$S_B_OPEN$S_I_OPEN${it.groupValues[1]}$S_I_CLOSE$S_B_CLOSE" }
         s = INLINE_BOLD_REGEX.replace(s) { "$S_B_OPEN${it.groupValues[1]}$S_B_CLOSE" }
+        s = INLINE_BOLD_UNDERSCORE_REGEX.replace(s) { "$S_B_OPEN${it.groupValues[1]}$S_B_CLOSE" }
         s = INLINE_ITALIC_REGEX.replace(s) { "${it.groupValues[1]}$S_I_OPEN${it.groupValues[2]}$S_I_CLOSE" }
 
         var code = false

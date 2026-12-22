@@ -1,0 +1,1140 @@
+package com.example.notefix.ui.screens
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.notefix.data.ExportConfig
+import com.example.notefix.data.ExportFontStyle
+import com.example.notefix.data.ExportFormat
+import com.example.notefix.data.ExportImageLayout
+import com.example.notefix.data.ExportPageSize
+import com.example.notefix.data.ExportPaperStyle
+import com.example.notefix.data.ExportTextSize
+import com.example.notefix.data.NoteExporter
+import com.example.notefix.engine.NoteBlock
+import com.example.notefix.ui.theme.JetBrainsMonoFamily
+import com.example.notefix.ui.theme.LocalNoteFixColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun ExportStudioScreen(
+    documentTitle: String,
+    itemCount: Int,
+    blocks: List<NoteBlock>,
+    noteSourceText: String,
+    noteExtension: String,
+    config: ExportConfig,
+    onBack: () -> Unit,
+    onUpdateConfig: (ExportConfig) -> Unit,
+    onExportPdf: () -> Unit,
+    onExportLongPng: () -> Unit,
+    onExportPngCard: (cardIndex: Int) -> Unit,
+    onExportAllPngCards: () -> Unit,
+    onExportNote: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val scope = rememberCoroutineScope()
+
+    var previewPages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var pngPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var isRendering by remember { mutableStateOf(false) }
+
+    val isPagedMode = config.format == ExportFormat.PDF ||
+        (config.format == ExportFormat.PNG && config.imageLayout == ExportImageLayout.PAGED_CARDS)
+    val counterLabel = if (config.format == ExportFormat.PNG) "Card" else "Page"
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewPages.forEach { if (!it.isRecycled) it.recycle() }
+            pngPreview?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
+    LaunchedEffect(blocks, documentTitle, config) {
+        if (config.format == ExportFormat.NOTE) {
+            isRendering = false
+            return@LaunchedEffect
+        }
+        isRendering = true
+        if (isPagedMode) {
+            val rendered = withContext(Dispatchers.Default) {
+                NoteExporter.renderPdfPreviewPages(
+                    context = context,
+                    blocks = blocks,
+                    title = documentTitle,
+                    config = config,
+                    previewWidthPx = 700,
+                    counterPrefix = counterLabel,
+                )
+            }
+            val old = previewPages
+            previewPages = rendered
+            old.forEach { if (!it.isRecycled) it.recycle() }
+        } else {
+            val rendered = withContext(Dispatchers.Default) {
+                NoteExporter.renderPngBitmap(
+                    context = context,
+                    blocks = blocks,
+                    title = documentTitle,
+                    config = config,
+                    targetWidth = 700,
+                )
+            }
+            val old = pngPreview
+            pngPreview = rendered
+            old?.let { if (!it.isRecycled) it.recycle() }
+        }
+        isRendering = false
+    }
+
+    val pageCount = previewPages.size.coerceAtLeast(1)
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageCount })
+
+    LaunchedEffect(pageCount) {
+        if (pagerState.currentPage >= pageCount) {
+            pagerState.scrollToPage((pageCount - 1).coerceAtLeast(0))
+        }
+    }
+
+    val activeBadge = when (config.format) {
+        ExportFormat.PDF -> config.format.badge
+        ExportFormat.PNG -> if (config.imageLayout == ExportImageLayout.PAGED_CARDS) {
+            "Paged Cards"
+        } else {
+            "Long PNG"
+        }
+        ExportFormat.NOTE -> ".${noteExtension.uppercase()} File"
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(cs.background),
+    ) {
+        // Header bar
+        Surface(
+            color = colors.headerSurface,
+            tonalElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("studio_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = cs.onSurface,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.studio_title),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "$documentTitle  •  $itemCount ${if (itemCount == 1) "item" else "items"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = cs.primaryContainer,
+                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(cs.primary),
+                            )
+                            Text(
+                                text = activeBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = cs.onPrimaryContainer,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = cs.outline, thickness = 1.dp)
+            }
+        }
+
+        // Scrollable studio body
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 760.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                // Live preview stage
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, cs.outline),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp, horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        when {
+                            config.format == ExportFormat.NOTE -> {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(260.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = cs.surface,
+                                    border = BorderStroke(1.dp, cs.outline),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(14.dp),
+                                    ) {
+                                        Text(
+                                            text = noteSourceText,
+                                            style = TextStyle(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 18.sp,
+                                                color = colors.textBody,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            isPagedMode -> {
+                                val aspect = config.pageSize.widthPt.toFloat() / config.pageSize.heightPt.toFloat()
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(314.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (previewPages.isNotEmpty()) {
+                                        HorizontalPager(
+                                            state = pagerState,
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) { pageIdx ->
+                                            val bmp = previewPages.getOrNull(pageIdx)
+                                            Box(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (bmp != null && !bmp.isRecycled) {
+                                                    Image(
+                                                        bitmap = bmp.asImageBitmap(),
+                                                        contentDescription = "$counterLabel ${pageIdx + 1} preview",
+                                                        contentScale = ContentScale.Fit,
+                                                        modifier = Modifier
+                                                            .height(302.dp)
+                                                            .aspectRatio(aspect)
+                                                            .shadow(10.dp, RoundedCornerShape(10.dp))
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            strokeWidth = 2.5.dp,
+                                            color = cs.primary,
+                                        )
+                                    }
+                                    if (isRendering && previewPages.isNotEmpty()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = cs.surface.copy(alpha = 0.9f),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier
+                                                    .padding(6.dp)
+                                                    .size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = cs.primary,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (pageCount > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                                                }
+                                            },
+                                            enabled = pagerState.currentPage > 0,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                                contentDescription = stringResource(R.string.cd_prev_page),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = cs.surface,
+                                        border = BorderStroke(1.dp, cs.outline),
+                                    ) {
+                                        Text(
+                                            text = "$counterLabel ${pagerState.currentPage + 1} of $pageCount",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = cs.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                    if (pageCount > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pageCount - 1))
+                                                }
+                                            },
+                                            enabled = pagerState.currentPage < pageCount - 1,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                                contentDescription = stringResource(R.string.cd_next_page),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                // Long single PNG image preview
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(314.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val bmp = pngPreview
+                                    if (bmp != null && !bmp.isRecycled) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = stringResource(R.string.cd_image_preview),
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .height(302.dp)
+                                                .shadow(10.dp, RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
+                                        )
+                                    } else {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            strokeWidth = 2.5.dp,
+                                            color = cs.primary,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = cs.surface,
+                                    border = BorderStroke(1.dp, cs.outline),
+                                ) {
+                                    val dims = pngPreview?.let {
+                                        val fullH = (it.height.toFloat() * (1200f / it.width.toFloat())).toInt()
+                                        "Long PNG  •  1200 × $fullH px"
+                                    } ?: "High-Res Long PNG"
+                                    Text(
+                                        text = dims,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = cs.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Destination selector
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.studio_section_format),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FormatCard(
+                            icon = Icons.Outlined.PictureAsPdf,
+                            label = ExportFormat.PDF.label,
+                            selected = config.format == ExportFormat.PDF,
+                            onClick = { onUpdateConfig(config.copy(format = ExportFormat.PDF)) },
+                            testTag = "format_pdf",
+                            modifier = Modifier.weight(1f),
+                        )
+                        FormatCard(
+                            icon = Icons.Outlined.Image,
+                            label = ExportFormat.PNG.label,
+                            selected = config.format == ExportFormat.PNG,
+                            onClick = { onUpdateConfig(config.copy(format = ExportFormat.PNG)) },
+                            testTag = "format_png",
+                            modifier = Modifier.weight(1f),
+                        )
+                        FormatCard(
+                            icon = Icons.Outlined.Description,
+                            label = noteExtension.uppercase(),
+                            selected = config.format == ExportFormat.NOTE,
+                            onClick = { onUpdateConfig(config.copy(format = ExportFormat.NOTE)) },
+                            testTag = "format_note",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Image Layout selector (Paged Cards vs Long Image) when PNG is selected
+                if (config.format == ExportFormat.PNG) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.studio_section_image_layout),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ImageLayoutCard(
+                                icon = Icons.Outlined.Collections,
+                                title = stringResource(R.string.image_layout_cards),
+                                subtitle = stringResource(R.string.image_layout_cards_sub),
+                                selected = config.imageLayout == ExportImageLayout.PAGED_CARDS,
+                                onClick = {
+                                    onUpdateConfig(config.copy(imageLayout = ExportImageLayout.PAGED_CARDS))
+                                },
+                                testTag = "image_layout_cards",
+                                modifier = Modifier.weight(1f),
+                            )
+                            ImageLayoutCard(
+                                icon = Icons.Outlined.ViewAgenda,
+                                title = stringResource(R.string.image_layout_long),
+                                subtitle = stringResource(R.string.image_layout_long_sub),
+                                selected = config.imageLayout == ExportImageLayout.LONG_IMAGE,
+                                onClick = {
+                                    onUpdateConfig(config.copy(imageLayout = ExportImageLayout.LONG_IMAGE))
+                                },
+                                testTag = "image_layout_long",
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                if (config.format != ExportFormat.NOTE) {
+                    // Page / Card Size selector
+                    if (isPagedMode) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(
+                                    if (config.format == ExportFormat.PNG) {
+                                        R.string.studio_section_card_size
+                                    } else {
+                                        R.string.studio_section_page_size
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurface,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ExportPageSize.entries.forEach { size ->
+                                    StudioChoiceChip(
+                                        label = size.label,
+                                        selected = config.pageSize == size,
+                                        onClick = { onUpdateConfig(config.copy(pageSize = size)) },
+                                        testTag = "page_size_${size.name.lowercase()}",
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 6 Rich Paper Style visual swatches
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.studio_section_paper_style),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ExportPaperStyle.entries.forEach { style ->
+                                PaperStyleSwatch(
+                                    style = style,
+                                    selected = config.paperStyle == style,
+                                    onClick = { onUpdateConfig(config.copy(paperStyle = style)) },
+                                    testTag = "paper_${style.name.lowercase()}",
+                                )
+                            }
+                        }
+                    }
+
+                    // Typography & text size
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.studio_section_typography),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExportFontStyle.entries.forEach { font ->
+                                StudioChoiceChip(
+                                    label = font.label,
+                                    selected = config.fontStyle == font,
+                                    onClick = { onUpdateConfig(config.copy(fontStyle = font)) },
+                                    testTag = "font_${font.name.lowercase()}",
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            ExportTextSize.entries.forEach { textSize ->
+                                StudioChoiceChip(
+                                    label = textSize.label,
+                                    selected = config.textSize == textSize,
+                                    onClick = { onUpdateConfig(config.copy(textSize = textSize)) },
+                                    testTag = "size_${textSize.name.lowercase()}",
+                                )
+                            }
+                        }
+                    }
+
+                    // Formatting Options switch card
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.studio_section_formatting),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = cs.surface,
+                            border = BorderStroke(1.dp, cs.outline),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                StudioSwitchRow(
+                                    title = stringResource(R.string.studio_opt_header),
+                                    checked = config.showHeader,
+                                    onToggle = { onUpdateConfig(config.copy(showHeader = !config.showHeader)) },
+                                    testTag = "studio_opt_header",
+                                )
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                StudioSwitchRow(
+                                    title = stringResource(R.string.studio_opt_citations),
+                                    checked = config.showSourceCitations,
+                                    onToggle = {
+                                        onUpdateConfig(config.copy(showSourceCitations = !config.showSourceCitations))
+                                    },
+                                    testTag = "studio_opt_citations",
+                                )
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                StudioSwitchRow(
+                                    title = stringResource(R.string.studio_opt_timestamps),
+                                    checked = config.showTimestamps,
+                                    onToggle = {
+                                        onUpdateConfig(config.copy(showTimestamps = !config.showTimestamps))
+                                    },
+                                    testTag = "studio_opt_timestamps",
+                                )
+                                if (isPagedMode) {
+                                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                    StudioSwitchRow(
+                                        title = stringResource(
+                                            if (config.format == ExportFormat.PNG) {
+                                                R.string.studio_opt_card_numbers
+                                            } else {
+                                                R.string.studio_opt_page_numbers
+                                            }
+                                        ),
+                                        checked = config.showPageNumbers,
+                                        onToggle = {
+                                            onUpdateConfig(config.copy(showPageNumbers = !config.showPageNumbers))
+                                        },
+                                        testTag = "studio_opt_page_numbers",
+                                    )
+                                }
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                StudioSwitchRow(
+                                    title = stringResource(R.string.studio_opt_accent_bar),
+                                    checked = config.showAccentBar,
+                                    onToggle = {
+                                        onUpdateConfig(config.copy(showAccentBar = !config.showAccentBar))
+                                    },
+                                    testTag = "studio_opt_accent_bar",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sticky bottom export bar
+        Surface(
+            color = colors.headerSurface,
+            tonalElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                HorizontalDivider(color = cs.outline, thickness = 1.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val isPagedPng = config.format == ExportFormat.PNG &&
+                        config.imageLayout == ExportImageLayout.PAGED_CARDS
+
+                    if (isPagedPng && pageCount > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = onExportAllPngCards,
+                                enabled = blocks.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, cs.outline),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 50.dp)
+                                    .testTag("studio_export_all_cards_cta"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FolderCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = cs.onSurface,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.studio_save_all_cards, pageCount),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                            Button(
+                                onClick = { onExportPngCard(pagerState.currentPage) },
+                                enabled = blocks.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = cs.primary,
+                                    contentColor = cs.onPrimary,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 50.dp)
+                                    .testTag("studio_export_cta"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.studio_save_card, pagerState.currentPage + 1),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    } else {
+                        val ctaLabel = when (config.format) {
+                            ExportFormat.PDF -> stringResource(R.string.studio_save_pdf)
+                            ExportFormat.PNG -> if (isPagedPng) {
+                                stringResource(R.string.studio_save_card, pagerState.currentPage + 1)
+                            } else {
+                                stringResource(R.string.studio_save_png)
+                            }
+                            ExportFormat.NOTE -> stringResource(R.string.studio_save_note, noteExtension.uppercase())
+                        }
+                        Button(
+                            onClick = {
+                                when (config.format) {
+                                    ExportFormat.PDF -> onExportPdf()
+                                    ExportFormat.PNG -> if (isPagedPng) {
+                                        onExportPngCard(pagerState.currentPage)
+                                    } else {
+                                        onExportLongPng()
+                                    }
+                                    ExportFormat.NOTE -> onExportNote()
+                                }
+                            },
+                            enabled = blocks.isNotEmpty() || config.format == ExportFormat.NOTE,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.primary,
+                                contentColor = cs.onPrimary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .heightIn(min = 50.dp)
+                                .testTag("studio_export_cta"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = ctaLabel,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormatCard(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .heightIn(min = 72.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) cs.primaryContainer else cs.surface,
+        border = BorderStroke(
+            width = if (selected) 1.6.dp else 1.dp,
+            color = if (selected) cs.primary else cs.outline,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImageLayoutCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    Surface(
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) cs.primaryContainer else cs.surface,
+        border = BorderStroke(
+            width = if (selected) 1.6.dp else 1.dp,
+            color = if (selected) cs.primary else cs.outline,
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) cs.onPrimaryContainer.copy(alpha = 0.8f) else colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) cs.primaryContainer else cs.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) cs.primary.copy(alpha = 0.55f) else cs.outline,
+        ),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PaperStyleSwatch(
+    style: ExportPaperStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val palette = remember(style) { NoteExporter.paletteFor(style) }
+
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = cs.surface,
+        border = BorderStroke(
+            width = if (selected) 1.8.dp else 1.dp,
+            color = if (selected) cs.primary else cs.outline,
+        ),
+        modifier = Modifier
+            .width(128.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // Miniature authentic paper preview
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(palette.bg))
+                    .border(1.dp, Color(palette.border), RoundedCornerShape(7.dp)),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+
+                    // Dot Grid dots
+                    palette.dotGridColor?.let { dotInt ->
+                        val dotCol = Color(dotInt)
+                        var gx = 10f
+                        while (gx < w - 4f) {
+                            var gy = 14f
+                            while (gy < h - 4f) {
+                                drawCircle(dotCol, radius = 1.15f, center = Offset(gx, gy))
+                                gy += 11f
+                            }
+                            gx += 11f
+                        }
+                    }
+
+                    // Study Margin band + cue lines
+                    palette.marginBandBg?.let { bandInt ->
+                        val bx = w * 0.68f
+                        drawRect(Color(bandInt), topLeft = Offset(bx, 0f), size = androidx.compose.ui.geometry.Size(w - bx, h))
+                        palette.marginCueLine?.let { cueInt ->
+                            val cueCol = Color(cueInt)
+                            var cy = 22f
+                            while (cy < h - 8f) {
+                                drawLine(cueCol, Offset(bx + 6f, cy), Offset(w - 6f, cy), strokeWidth = 1f)
+                                cy += 10f
+                            }
+                        }
+                        palette.marginDivider?.let { divInt ->
+                            drawLine(Color(divInt), Offset(bx, 0f), Offset(bx, h), strokeWidth = 1.2f)
+                        }
+                    }
+
+                    // Miniature top accent bar
+                    drawRect(Color(palette.accentBar), topLeft = Offset.Zero, size = androidx.compose.ui.geometry.Size(w, 10f))
+
+                    // Miniature text lines simulating styled content
+                    val lineRight = if (palette.marginBandBg != null) w * 0.60f else w - 16f
+                    val titleCol = Color(palette.textPrimary).copy(alpha = 0.78f)
+                    val bodyCol = Color(palette.textMuted).copy(alpha = 0.48f)
+                    drawLine(titleCol, Offset(14f, 24f), Offset(minOf(lineRight, 68f), 24f), strokeWidth = 4f)
+                    drawLine(bodyCol, Offset(14f, 36f), Offset(lineRight, 36f), strokeWidth = 2.6f)
+                    drawLine(bodyCol, Offset(14f, 46f), Offset(lineRight * 0.85f, 46f), strokeWidth = 2.6f)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = style.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = style.subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.textMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioSwitchRow(
+    title: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Switch, onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = cs.onSurface,
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = cs.onPrimary,
+                checkedTrackColor = cs.primary,
+                checkedBorderColor = cs.primary,
+                uncheckedThumbColor = cs.onSurfaceVariant,
+                uncheckedTrackColor = cs.surfaceVariant,
+                uncheckedBorderColor = cs.outline,
+            ),
+        )
+    }
+}

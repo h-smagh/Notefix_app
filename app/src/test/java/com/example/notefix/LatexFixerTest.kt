@@ -170,4 +170,22 @@ class LatexFixerTest {
         assertTrue(result.plainText.contains("2. Second step"))
         assertTrue(result.markdown.contains("    - Detail A1"))
     }
+
+    @Test
+    fun supportsMarkdownBoldAndNestedStyles() {
+        val input = "Regular **words to be made bold** and ***both*** and **start *mid* end** and __under__."
+        val result = LatexFixer.fixNotebookNote(input, FixOptions(preserveBoldItalic = true))
+
+        assertTrue(result.html.contains("<strong>words to be made bold</strong>"))
+        assertTrue(result.html.contains("<strong><em>both</em></strong>"))
+        assertTrue(result.html.contains("<strong>under</strong>"))
+        assertFalse(result.plainText.contains("**"))
+        assertFalse(result.plainText.contains("__"))
+
+        val para = result.blocks.single() as NoteBlock.Paragraph
+        assertTrue(para.spans.any { it.text == "words to be made bold" && it.bold })
+        assertTrue(para.spans.any { it.text == "both" && it.bold && it.italic })
+        assertTrue(para.spans.any { it.text == "mid" && it.bold && it.italic })
+        assertTrue(para.spans.any { it.text == "under" && it.bold })
+    }
 }

@@ -75,4 +75,55 @@
     <string name="export_pdf">Save as PDF (.pdf)</string>
     <string name="export_image">Save as Image (.png)</string>
     <string name="export_text">Save as %1$s</string>
+    <string name="export_studio_menu">Export Studio…</string>
+    <string name="action_edit_blocks">Edit blocks</string>
+    <string name="action_export_studio">Export Studio</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+
+    <string name="cd_back">Back</string>
+    <string name="cd_rename_document">Rename document</string>
+    <string name="cd_add_block">Add block</string>
+    <string name="cd_edit_block">Edit block</string>
+    <string name="cd_move_up">Move block up</string>
+    <string name="cd_move_down">Move block down</string>
+    <string name="cd_delete_block">Delete block</string>
+    <string name="cd_prev_page">Previous page</string>
+    <string name="cd_next_page">Next page</string>
+    <string name="cd_image_preview">Image export preview</string>
+
+    <string name="editor_selected_count">%1$d of %2$d selected</string>
+    <string name="editor_export_selected">Export Selected (%1$d)</string>
+    <string name="editor_empty_title">No blocks yet</string>
+    <string name="editor_add_first_block">Add a block</string>
+    <string name="editor_rename_title">Document title</string>
+    <string name="editor_title_hint">Enter a title for your export</string>
+    <string name="editor_edit_block_title">Edit block</string>
+    <string name="editor_add_block_title">Add block</string>
+    <string name="editor_block_hint">Type text, Markdown, or LaTeX…</string>
+
+    <string name="studio_title">Export Studio</string>
+    <string name="studio_section_format">Destination</string>
+    <string name="studio_section_image_layout">Image Layout</string>
+    <string name="image_layout_cards">Paged Cards</string>
+    <string name="image_layout_cards_sub">Separate slides</string>
+    <string name="image_layout_long">Long Image</string>
+    <string name="image_layout_long_sub">Single scroll</string>
+    <string name="studio_section_page_size">Page Size</string>
+    <string name="studio_section_card_size">Card Ratio</string>
+    <string name="studio_section_paper_style">Paper Style</string>
+    <string name="studio_section_typography">Typography</string>
+    <string name="studio_section_formatting">Formatting Options</string>
+    <string name="studio_opt_header">Document header</string>
+    <string name="studio_opt_citations">Source citations</string>
+    <string name="studio_opt_timestamps">Timestamps</string>
+    <string name="studio_opt_page_numbers">Page numbers</string>
+    <string name="studio_opt_card_numbers">Card numbers</string>
+    <string name="studio_opt_accent_bar">Top accent bar</string>
+    <string name="studio_save_pdf">Save Multi-Page PDF</string>
+    <string name="studio_save_png">Save Long PNG</string>
+    <string name="studio_save_card">Save Card %1$d</string>
+    <string name="studio_save_all_cards">Save All (%1$d)</string>
+    <string name="studio_save_note">Save Fixed Note (.%1$s)</string>
+    <string name="snackbar_saved_cards">Saved %1$d image cards</string>
 </resources>

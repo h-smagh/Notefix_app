@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,10 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.NoteBlock
+import com.example.notefix.ui.theme.InterFamily
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
-import com.example.notefix.ui.theme.PlusJakartaSansFamily
-import com.example.notefix.ui.theme.SourceSerifMathFamily
+import com.example.notefix.ui.theme.LoraFamily
 
 @Composable
 fun NotePreview(
@@ -56,28 +57,55 @@ fun NotePreview(
         blocks.forEach { block ->
             when (block) {
                 is NoteBlock.Heading -> {
-                    val (size, weight, topPad) = when (block.level) {
-                        1 -> Triple(22.sp, FontWeight.SemiBold, 4.dp)
-                        2 -> Triple(18.sp, FontWeight.SemiBold, 6.dp)
-                        3 -> Triple(16.5.sp, FontWeight.SemiBold, 4.dp)
-                        4 -> Triple(15.sp, FontWeight.SemiBold, 2.dp)
-                        else -> Triple(14.sp, FontWeight.SemiBold, 2.dp)
+                    val (size, topPad) = when (block.level) {
+                        1 -> 21.sp to 4.dp
+                        2 -> 17.5.sp to 8.dp
+                        3 -> 15.5.sp to 5.dp
+                        4 -> 14.5.sp to 3.dp
+                        else -> 13.5.sp to 2.dp
                     }
                     val annotated = remember(block.spans, cs.onSurface, colors.codeBg) {
                         buildSpannedText(block.spans, cs.onSurface, colors.codeBg)
                     }
-                    Text(
-                        text = annotated,
-                        modifier = Modifier.padding(top = topPad),
-                        style = TextStyle(
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = size,
-                            lineHeight = size * 1.32f,
-                            fontWeight = weight,
-                            color = cs.onSurface,
-                            letterSpacing = (-0.2).sp,
-                        ),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = topPad),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (block.level == 2) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(17.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(cs.primary.copy(alpha = 0.72f)),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = annotated,
+                                style = TextStyle(
+                                    fontFamily = InterFamily,
+                                    fontSize = size,
+                                    lineHeight = size * 1.32f,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurface,
+                                    letterSpacing = (-0.3).sp,
+                                ),
+                            )
+                        }
+                        if (block.level == 1) {
+                            HorizontalDivider(
+                                color = cs.outline.copy(alpha = 0.9f),
+                                thickness = 1.dp,
+                            )
+                        }
+                    }
                 }
 
                 is NoteBlock.Paragraph -> {
@@ -87,7 +115,7 @@ fun NotePreview(
                     Text(
                         text = annotated,
                         style = TextStyle(
-                            fontFamily = PlusJakartaSansFamily,
+                            fontFamily = InterFamily,
                             fontSize = 14.5.sp,
                             lineHeight = 23.sp,
                             color = colors.textBody,
@@ -99,47 +127,65 @@ fun NotePreview(
                     val annotated = remember(block.spans, cs.onSurface, colors.codeBg) {
                         buildSpannedText(block.spans, cs.onSurface, colors.codeBg)
                     }
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .height(IntrinsicSize.Min)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(colors.mathBlockBg)
-                            .border(1.dp, cs.outline, RoundedCornerShape(8.dp))
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
+                            .border(1.dp, cs.outline.copy(alpha = 0.85f), RoundedCornerShape(10.dp)),
                     ) {
-                        Text(
-                            text = annotated,
-                            textAlign = TextAlign.Center,
-                            style = TextStyle(
-                                fontFamily = SourceSerifMathFamily,
-                                fontSize = 16.sp,
-                                lineHeight = 24.sp,
-                                color = cs.onSurface,
-                            ),
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .fillMaxHeight()
+                                .background(cs.primary.copy(alpha = 0.65f)),
                         )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = annotated,
+                                textAlign = TextAlign.Center,
+                                style = TextStyle(
+                                    fontFamily = LoraFamily,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 24.sp,
+                                    color = cs.onSurface,
+                                ),
+                            )
+                        }
                     }
                 }
 
                 is NoteBlock.Quote -> {
-                    val annotated = remember(block.spans, cs.onSurfaceVariant, colors.codeBg) {
-                        buildSpannedText(block.spans, cs.onSurfaceVariant, colors.codeBg)
+                    val annotated = remember(block.spans, cs.onSurface, colors.codeBg) {
+                        buildSpannedText(block.spans, cs.onSurface, colors.codeBg)
                     }
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.mathBlockBg)
-                            .border(1.dp, cs.outline, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .height(IntrinsicSize.Min)
+                            .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
+                            .background(colors.mathBlockBg.copy(alpha = 0.6f)),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(cs.primary.copy(alpha = 0.55f)),
+                        )
                         Text(
                             text = annotated,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             style = TextStyle(
-                                fontFamily = PlusJakartaSansFamily,
+                                fontFamily = LoraFamily,
                                 fontSize = 14.sp,
-                                lineHeight = 21.sp,
+                                lineHeight = 22.sp,
                                 fontStyle = FontStyle.Italic,
                                 color = cs.onSurfaceVariant,
                             ),
@@ -160,13 +206,13 @@ fun NotePreview(
                     ) {
                         Text(
                             text = block.marker,
-                            modifier = Modifier.width(if (block.ordered) 22.dp else 16.dp),
+                            modifier = Modifier.width(if (block.ordered) 24.dp else 16.dp),
                             style = TextStyle(
-                                fontFamily = PlusJakartaSansFamily,
-                                fontSize = 14.5.sp,
-                                lineHeight = 22.sp,
-                                color = colors.textMuted,
-                                fontWeight = if (block.ordered) FontWeight.Medium else FontWeight.Normal,
+                                fontFamily = InterFamily,
+                                fontSize = 14.sp,
+                                lineHeight = 22.5.sp,
+                                color = if (block.ordered) cs.primary else colors.textMuted,
+                                fontWeight = if (block.ordered) FontWeight.Bold else FontWeight.SemiBold,
                             ),
                         )
                         Spacer(modifier = Modifier.width(2.dp))
@@ -174,7 +220,7 @@ fun NotePreview(
                             text = annotated,
                             modifier = Modifier.weight(1f),
                             style = TextStyle(
-                                fontFamily = PlusJakartaSansFamily,
+                                fontFamily = InterFamily,
                                 fontSize = 14.5.sp,
                                 lineHeight = 22.5.sp,
                                 color = colors.textBody,
@@ -202,7 +248,6 @@ private fun PreviewTable(block: NoteBlock.Table) {
         ).coerceAtLeast(1)
     }
 
-    // Compute clean minimum column widths based on content length
     val colWidths = remember(block, columnCount) {
         List(columnCount) { col ->
             val headerLen = block.headers.getOrNull(col)?.sumOf { it.text.length } ?: 4
@@ -211,15 +256,15 @@ private fun PreviewTable(block: NoteBlock.Table) {
             } ?: 4
             val longest = maxOf(headerLen, maxRowLen)
             when {
-                longest <= 6 -> 78.dp
-                longest <= 14 -> 108.dp
-                longest <= 24 -> 132.dp
-                else -> 156.dp
+                longest <= 6 -> 80.dp
+                longest <= 14 -> 112.dp
+                longest <= 24 -> 136.dp
+                else -> 160.dp
             }
         }
     }
 
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -229,7 +274,6 @@ private fun PreviewTable(block: NoteBlock.Table) {
             .horizontalScroll(rememberScrollState()),
     ) {
         Column(modifier = Modifier.width(IntrinsicSize.Max)) {
-            // Header row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -247,10 +291,10 @@ private fun PreviewTable(block: NoteBlock.Table) {
                             .width(colWidths[c])
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         style = TextStyle(
-                            fontFamily = PlusJakartaSansFamily,
+                            fontFamily = InterFamily,
                             fontSize = 12.5.sp,
                             lineHeight = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             color = cs.onSurface,
                         ),
                     )
@@ -258,10 +302,12 @@ private fun PreviewTable(block: NoteBlock.Table) {
             }
             HorizontalDivider(color = cs.outline, thickness = 1.dp)
 
-            // Body rows
             block.rows.forEachIndexed { rIndex, row ->
+                val zebraBg = if (rIndex % 2 == 1) colors.mathBlockBg.copy(alpha = 0.35f) else Color.Transparent
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(zebraBg),
                     verticalAlignment = Alignment.Top,
                 ) {
                     for (c in 0 until columnCount) {
@@ -275,9 +321,9 @@ private fun PreviewTable(block: NoteBlock.Table) {
                                 .width(colWidths[c])
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             style = TextStyle(
-                                fontFamily = PlusJakartaSansFamily,
+                                fontFamily = InterFamily,
                                 fontSize = 13.sp,
-                                lineHeight = 18.sp,
+                                lineHeight = 18.5.sp,
                                 color = colors.textBody,
                                 fontFeatureSettings = "tnum",
                             ),
@@ -332,7 +378,7 @@ private fun buildSpannedText(
             if (span.bold) {
                 addStyle(
                     SpanStyle(
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = strongColor,
                     ),
                     start,
