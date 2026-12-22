@@ -3,7 +3,7 @@ package com.example.notefix.data
 enum class ExportFormat(val label: String, val badge: String) {
     PDF("PDF", "Multi-Page PDF"),
     PNG("PNG", "High-Res PNG"),
-    NOTE("Note", "Plain / Code"),
+    NOTE("Note", "Text / Code"),
 }
 
 enum class ExportImageLayout(val label: String) {

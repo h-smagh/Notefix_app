@@ -121,12 +121,6 @@ fun ConverterScreen(
             )
         }
 
-        // Output mode segmented control
-        OutputModeSegmentedControl(
-            selected = state.options.outputMode,
-            onSelect = onSelectOutputMode,
-        )
-
         HorizontalDivider(color = cs.outline, thickness = 1.dp)
 
         // Responsive workspace: stacked on Compact, 2-column side-by-side on Medium/Expanded
@@ -157,13 +151,20 @@ fun ConverterScreen(
                     state = state,
                     plainCopied = plainCopied,
                     onSelectViewMode = onSelectOutputViewMode,
+                    onSelectOutputMode = onSelectOutputMode,
                     onCopyPlain = {
-                        val text = if (state.options.outputMode == OutputMode.MARKDOWN) {
-                            state.result.markdown
-                        } else {
-                            state.result.plainText
+                        val text = when {
+                            state.outputViewMode == OutputViewMode.SOURCE && state.options.outputMode == OutputMode.RICHTEXT -> {
+                                state.result.html
+                            }
+                            state.options.outputMode == OutputMode.MARKDOWN -> {
+                                state.result.markdown
+                            }
+                            else -> {
+                                state.result.plainText
+                            }
                         }
-                        if (ClipboardHelper.copyPlainText(context, text, "NoteFix Plain Note")) {
+                        if (ClipboardHelper.copyPlainText(context, text, "NoteFix Note")) {
                             plainCopied = true
                         }
                     },
@@ -208,52 +209,6 @@ fun ConverterScreen(
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
         )
-    }
-}
-
-@Composable
-private fun OutputModeSegmentedControl(
-    selected: OutputMode,
-    onSelect: (OutputMode) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val items = listOf(
-        OutputMode.UNICODE to stringResource(R.string.output_unicode_short),
-        OutputMode.RICHTEXT to stringResource(R.string.output_richtext_short),
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(cs.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items.forEach { (mode, label) ->
-            val isActive = selected == mode
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (isActive) cs.primary else cs.surfaceVariant)
-                    .clickable { onSelect(mode) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                    .testTag("output_mode_${mode.name.lowercase()}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    color = if (isActive) cs.onPrimary else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -394,6 +349,7 @@ private fun OutputViewerPane(
     state: NoteFixUiState,
     plainCopied: Boolean,
     onSelectViewMode: (OutputViewMode) -> Unit,
+    onSelectOutputMode: (OutputMode) -> Unit,
     onCopyPlain: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenExportStudio: () -> Unit,
@@ -402,11 +358,9 @@ private fun OutputViewerPane(
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val shape = RoundedCornerShape(12.dp)
-    val sourceLabel = when (state.options.outputMode) {
-        OutputMode.RICHTEXT -> stringResource(R.string.source_html_label)
-        OutputMode.MARKDOWN -> stringResource(R.string.source_markdown_label)
-        OutputMode.UNICODE -> stringResource(R.string.source_plain_label)
-    }
+    val isPreview = state.outputViewMode == OutputViewMode.PREVIEW
+    val isPlain = !isPreview && state.options.outputMode != OutputMode.RICHTEXT
+    val isHtml = !isPreview && state.options.outputMode == OutputMode.RICHTEXT
 
     Surface(
         modifier = modifier,
@@ -420,11 +374,12 @@ private fun OutputViewerPane(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.headerSurface)
-                    .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -440,36 +395,47 @@ private fun OutputViewerPane(
                             .clip(RoundedCornerShape(7.dp))
                             .background(cs.surfaceVariant)
                             .border(1.dp, cs.outline, RoundedCornerShape(7.dp))
-                            .padding(2.dp),
+                            .padding(2.dp)
+                            .horizontalScroll(rememberScrollState()),
                     ) {
                         ViewToggleChip(
                             label = stringResource(R.string.preview_label),
-                            selected = state.outputViewMode == OutputViewMode.PREVIEW,
+                            selected = isPreview,
                             testTag = "view_preview",
                             onClick = { onSelectViewMode(OutputViewMode.PREVIEW) },
                         )
                         ViewToggleChip(
-                            label = sourceLabel,
-                            selected = state.outputViewMode == OutputViewMode.SOURCE,
-                            testTag = "view_source",
-                            onClick = { onSelectViewMode(OutputViewMode.SOURCE) },
+                            label = stringResource(R.string.source_plain_label),
+                            selected = isPlain,
+                            testTag = "output_mode_unicode",
+                            onClick = {
+                                onSelectOutputMode(OutputMode.UNICODE)
+                                onSelectViewMode(OutputViewMode.SOURCE)
+                            },
+                        )
+                        ViewToggleChip(
+                            label = stringResource(R.string.source_html_label),
+                            selected = isHtml,
+                            testTag = "output_mode_richtext",
+                            onClick = {
+                                onSelectOutputMode(OutputMode.RICHTEXT)
+                                onSelectViewMode(OutputViewMode.SOURCE)
+                            },
                         )
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onCopyPlain,
-                        enabled = state.hasContent,
-                        modifier = Modifier.testTag("copy_plain_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (plainCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.copy_plain),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (plainCopied) cs.primary else if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
-                        )
-                    }
+                IconButton(
+                    onClick = onCopyPlain,
+                    enabled = state.hasContent,
+                    modifier = Modifier.testTag("copy_plain_button"),
+                ) {
+                    Icon(
+                        imageVector = if (plainCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.copy_plain),
+                        modifier = Modifier.size(18.dp),
+                        tint = if (plainCopied) cs.primary else if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
+                    )
                 }
             }
 

@@ -34,7 +34,7 @@
     <string name="paste_label">Paste</string>
     <string name="clear_label">Clear</string>
     <string name="preview_label">Preview</string>
-    <string name="source_plain_label">Plain</string>
+    <string name="source_plain_label">Text</string>
     <string name="source_html_label">HTML</string>
     <string name="source_markdown_label">Markdown</string>
     <string name="save_note_cd">Save fixed note to file</string>
