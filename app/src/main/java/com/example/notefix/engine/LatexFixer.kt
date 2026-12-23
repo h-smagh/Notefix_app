@@ -10,8 +10,10 @@ object LatexFixer {
     private const val S_B_CLOSE = "\u0001/B\u0002"
     private const val S_I_OPEN = "\u0001I\u0002"
     private const val S_I_CLOSE = "\u0001/I\u0002"
+    private const val S_BR = "\u0001BR\u0002"
 
-    private val SENTINEL_REGEX = Regex("\u0001/?(?:SUP|SUB|B|I)\u0002")
+    private val SENTINEL_REGEX = Regex("\u0001(?:(?:/?(?:SUP|SUB|B|I))|BR)\u0002")
+    private val HTML_BR_REGEX = Regex("[ \\t]*<br\\s*/?>[ \\t]*", RegexOption.IGNORE_CASE)
     private val CMD_REGEX = Regex("^([a-zA-Z]+)")
     private val SINGLE_CMD_REGEX = Regex("^\\\\([a-zA-Z]+|[^a-zA-Z])")
     private val GREEK_NEXT_SINGLE_REGEX = Regex("^[A-Za-z](?:\\b|_|\\^|\\s|$|[^a-zA-Z])")
@@ -32,7 +34,7 @@ object LatexFixer {
     private val INLINE_BOLD_ITALIC_REGEX = Regex("\\*\\*\\*(\\S(?:[^\\n]*?\\S)?)\\*\\*\\*")
     private val INLINE_BOLD_REGEX = Regex("\\*\\*(\\S(?:[^\\n]*?\\S)?)\\*\\*")
     private val INLINE_BOLD_UNDERSCORE_REGEX = Regex("(?<!\\w)__(\\S(?:[^\\n]*?\\S)?)__(?!\\w)")
-    private val INLINE_ITALIC_REGEX = Regex("(^|[\\s(\\[])\\*(\\S(?:[^*\\n]*?\\S)?)\\*(?=[\\s).,;:!?\\]—–-]|$)")
+    private val INLINE_ITALIC_REGEX = Regex("(^|[\\s(\\[\u0002])\\*(\\S(?:[^*\\n]*?\\S)?)\\*(?=[\\s).,;:!?\\]—–\u0001\\-]|$)")
     private val LEADING_WS_REGEX = Regex("^(\\s*)")
 
     private class MutableStats {
@@ -463,8 +465,26 @@ object LatexFixer {
             .replace(S_B_CLOSE, "</strong>")
             .replace(S_I_OPEN, "<em>")
             .replace(S_I_CLOSE, "</em>")
+            .replace(S_BR, "<br>")
 
     private fun stripSentinels(text: String): String = text.replace(SENTINEL_REGEX, "")
+
+    private fun replaceHtmlBreaksOutsideCode(text: String): String {
+        val matches = INLINE_CODE_REGEX.findAll(text).toList()
+        if (matches.isEmpty()) return HTML_BR_REGEX.replace(text, S_BR)
+        val sb = StringBuilder()
+        var cursor = 0
+        for (match in matches) {
+            val before = text.substring(cursor, match.range.first)
+            sb.append(HTML_BR_REGEX.replace(before, S_BR))
+            sb.append(match.value)
+            cursor = match.range.last + 1
+        }
+        if (cursor < text.length) {
+            sb.append(HTML_BR_REGEX.replace(text.substring(cursor), S_BR))
+        }
+        return sb.toString()
+    }
 
     private fun normalizeBrokenDelimiters(input: String): String =
         input
@@ -575,12 +595,15 @@ object LatexFixer {
     }
 
     private fun formatInlineMarkdownToPlain(text: String): String =
-        stripSentinels(text)
+        stripSentinels(text.replace(S_BR, "\n"))
             .replace(INLINE_BOLD_ITALIC_REGEX) { it.groupValues[1] }
             .replace(INLINE_BOLD_REGEX) { it.groupValues[1] }
             .replace(INLINE_BOLD_UNDERSCORE_REGEX) { it.groupValues[1] }
             .replace(INLINE_ITALIC_REGEX) { "${it.groupValues[1]}${it.groupValues[2]}" }
             .replace(INLINE_CODE_REGEX) { it.groupValues[1] }
+
+    private fun formatInlineMarkdownToTableMd(text: String): String =
+        formatInlineMarkdownToPlain(text).replace("\n", "<br>")
 
     /**
      * Parses a processed string (with optional sentinels and markdown bold/italic/code)
@@ -630,6 +653,7 @@ object LatexFixer {
                 s.startsWith(S_SUP_CLOSE, idx) -> { flush(code); sup = false; idx += S_SUP_CLOSE.length }
                 s.startsWith(S_SUB_OPEN, idx) -> { flush(code); sub = true; idx += S_SUB_OPEN.length }
                 s.startsWith(S_SUB_CLOSE, idx) -> { flush(code); sub = false; idx += S_SUB_CLOSE.length }
+                s.startsWith(S_BR, idx) -> { buf.append('\n'); idx += S_BR.length }
                 s.startsWith("\u0001C\u0002", idx) -> { flush(code); code = true; idx += 3 }
                 s.startsWith("\u0001/C\u0002", idx) -> { flush(code); code = false; idx += 4 }
                 else -> { buf.append(s[idx]); idx++ }
@@ -668,7 +692,7 @@ object LatexFixer {
 
         for (seg in segments) {
             if (seg.kind == "text") {
-                out.append(seg.value)
+                out.append(replaceHtmlBreaksOutsideCode(seg.value))
             } else {
                 stats.formulasFixed++
                 out.append(convertLatexExpression(seg.value, options, stats, useHtmlScripts, useHtmlStyles))
@@ -805,9 +829,9 @@ object LatexFixer {
                 plainParts.add(procHeaders.joinToString("\t", transform = ::formatInlineMarkdownToPlain))
                 for (r in procRows) plainParts.add(r.joinToString("\t", transform = ::formatInlineMarkdownToPlain))
 
-                mdParts.add("| ${procHeaders.joinToString(" | ", transform = ::formatInlineMarkdownToPlain)} |")
+                mdParts.add("| ${procHeaders.joinToString(" | ", transform = ::formatInlineMarkdownToTableMd)} |")
                 mdParts.add("| ${procHeaders.joinToString(" | ") { "---" }} |")
-                for (r in procRows) mdParts.add("| ${r.joinToString(" | ", transform = ::formatInlineMarkdownToPlain)} |")
+                for (r in procRows) mdParts.add("| ${r.joinToString(" | ", transform = ::formatInlineMarkdownToTableMd)} |")
 
                 blocks.add(
                     NoteBlock.Table(
@@ -851,9 +875,9 @@ object LatexFixer {
                 plainParts.add(procHeaders.joinToString("\t", transform = ::formatInlineMarkdownToPlain))
                 for (r in procRows) plainParts.add(r.joinToString("\t", transform = ::formatInlineMarkdownToPlain))
 
-                mdParts.add("| ${procHeaders.joinToString(" | ", transform = ::formatInlineMarkdownToPlain)} |")
+                mdParts.add("| ${procHeaders.joinToString(" | ", transform = ::formatInlineMarkdownToTableMd)} |")
                 mdParts.add("| ${procHeaders.joinToString(" | ") { "---" }} |")
-                for (r in procRows) mdParts.add("| ${r.joinToString(" | ", transform = ::formatInlineMarkdownToPlain)} |")
+                for (r in procRows) mdParts.add("| ${r.joinToString(" | ", transform = ::formatInlineMarkdownToTableMd)} |")
 
                 blocks.add(
                     NoteBlock.Table(
@@ -937,7 +961,7 @@ object LatexFixer {
                 val mdMarker = if (listType == "ul") "-" else "$itemNumber."
 
                 plainParts.add("$plainIndent$plainMarker ${formatInlineMarkdownToPlain(processed)}")
-                mdParts.add("$plainIndent$mdMarker ${stripSentinels(processed)}")
+                mdParts.add("$plainIndent$mdMarker ${stripSentinels(processed.replace(S_BR, "\n"))}")
                 blocks.add(
                     NoteBlock.ListItem(
                         ordered = listType == "ol",
@@ -955,7 +979,7 @@ object LatexFixer {
             val processed = convertInlineText(trimmed, options, stats, useHtmlScripts, useHtmlStyles)
             htmlParts.add("<p>${formatInlineMarkdownToHtml(processed)}</p>")
             plainParts.add(formatInlineMarkdownToPlain(processed))
-            mdParts.add(stripSentinels(processed))
+            mdParts.add(stripSentinels(processed.replace(S_BR, "\n")))
             blocks.add(NoteBlock.Paragraph(parseInlineSpans(processed, options.preserveBoldItalic)))
             i++
         }

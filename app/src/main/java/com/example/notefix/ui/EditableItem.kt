@@ -87,10 +87,10 @@ object EditableItemHelper {
                     "$indent$marker ${serializeSpans(block.spans)}"
                 }
                 is NoteBlock.Table -> {
-                    val headerLine = "| " + block.headers.joinToString(" | ") { serializeSpans(it) } + " |"
+                    val headerLine = "| " + block.headers.joinToString(" | ") { serializeSpans(it).replace("\n", "<br>") } + " |"
                     val sepLine = "| " + block.headers.joinToString(" | ") { "---" } + " |"
                     val bodyLines = block.rows.map { row ->
-                        "| " + row.joinToString(" | ") { serializeSpans(it) } + " |"
+                        "| " + row.joinToString(" | ") { serializeSpans(it).replace("\n", "<br>") } + " |"
                     }
                     (listOf(headerLine, sepLine) + bodyLines).joinToString("\n")
                 }

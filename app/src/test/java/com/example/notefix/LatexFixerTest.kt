@@ -188,4 +188,29 @@ class LatexFixerTest {
         assertTrue(para.spans.any { it.text == "mid" && it.bold && it.italic })
         assertTrue(para.spans.any { it.text == "under" && it.bold })
     }
+
+    @Test
+    fun convertsHtmlBreakTagsInTablesAndPreservesCodeSpans() {
+        val input = """
+            | Class | Conditions |
+            | :--- | :--- |
+            | **1.** Leaflets<br>**2.** Journals | *first*<br>*second* |
+            | Code | Literal `<br>` tag |
+        """.trimIndent()
+
+        val result = LatexFixer.fixNotebookNote(input, FixOptions(preserveBoldItalic = true))
+        assertTrue(result.html.contains("<strong>1.</strong> Leaflets<br><strong>2.</strong> Journals"))
+        assertTrue(result.html.contains("<em>first</em><br><em>second</em>"))
+        assertTrue(result.html.contains("<code>&lt;br&gt;</code>"))
+        assertTrue(result.plainText.contains("1. Leaflets\n2. Journals"))
+        assertTrue(result.plainText.contains("first\nsecond"))
+        assertTrue(result.markdown.contains("<br>"))
+
+        val table = result.blocks.single() as NoteBlock.Table
+        val firstCell = table.rows[0][0].joinToString("") { it.text }
+        assertTrue(firstCell.contains("Leaflets\n2."))
+        val italicCell = table.rows[0][1]
+        assertTrue(italicCell.any { it.text == "first" && it.italic })
+        assertTrue(italicCell.any { it.text == "second" && it.italic })
+    }
 }

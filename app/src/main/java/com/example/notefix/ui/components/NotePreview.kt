@@ -218,9 +218,15 @@ private fun PreviewTable(block: NoteBlock.Table) {
 
     val colWidths = remember(block, columnCount) {
         List(columnCount) { col ->
-            val headerLen = block.headers.getOrNull(col)?.sumOf { it.text.length } ?: 4
+            val headerLen = block.headers.getOrNull(col)
+                ?.joinToString("") { it.text }
+                ?.split('\n')
+                ?.maxOfOrNull { it.length } ?: 4
             val maxRowLen = block.rows.maxOfOrNull { row ->
-                row.getOrNull(col)?.sumOf { it.text.length } ?: 0
+                row.getOrNull(col)
+                    ?.joinToString("") { it.text }
+                    ?.split('\n')
+                    ?.maxOfOrNull { it.length } ?: 0
             } ?: 4
             val longest = maxOf(headerLen, maxRowLen)
             when {
