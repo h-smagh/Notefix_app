@@ -206,6 +206,26 @@ object NoteExporter {
             textBody = Color.parseColor("#DDD9EC"),
             textMuted = Color.parseColor("#9A94B3"),
         )
+
+        ExportPaperStyle.NOTEBOOKLM -> PaperPalette(
+            bg = Color.parseColor("#0F0F0F"),
+            marginBandBg = null,
+            marginDivider = null,
+            marginCueLine = null,
+            dotGridColor = null,
+            accentBar = Color.parseColor("#A2A2A2"),
+            cardBg = Color.parseColor("#161616"),
+            headerBg = Color.parseColor("#202020"),
+            zebraBg = Color.parseColor("#1A1A1A"),
+            mathBg = Color.parseColor("#171717"),
+            codeBg = Color.parseColor("#262626"),
+            border = Color.parseColor("#333333"),
+            borderSubtle = Color.parseColor("#242424"),
+            textPrimary = Color.parseColor("#ECECEC"),
+            textBody = Color.parseColor("#C7C7C7"),
+            textMuted = Color.parseColor("#8A8A8A"),
+            boldColor = Color.parseColor("#F0F0F0"),
+        )
     }
 
     private class Fonts(context: Context) {

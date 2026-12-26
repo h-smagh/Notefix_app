@@ -23,6 +23,7 @@ enum class ExportPaperStyle(val label: String, val subtitle: String) {
     LINED_GRID("Dot Grid", "Subtle dots"),
     ECLIPSE("Eclipse", "Night slate"),
     MIDNIGHT("Midnight", "Dark navy"),
+    NOTEBOOKLM("NotebookLM", "Dark charcoal"),
 }
 
 enum class ExportFontStyle(val label: String) {
