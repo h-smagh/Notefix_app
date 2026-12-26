@@ -77,7 +77,11 @@ object EditableItemHelper {
     }
 
     fun serializeToMarkdown(item: EditableItem): String {
-        return item.blocks.joinToString("\n") { block ->
+        return serializeBlocksToMarkdown(item.blocks)
+    }
+
+    fun serializeBlocksToMarkdown(blocks: List<NoteBlock>): String {
+        return blocks.joinToString("\n") { block ->
             when (block) {
                 is NoteBlock.Heading -> {
                     val prefix = "#".repeat(block.level.coerceIn(1, 6))

@@ -41,12 +41,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
@@ -101,6 +103,7 @@ import com.example.notefix.ui.components.ThemeRevealHost
 import com.example.notefix.ui.screens.BlockEditorScreen
 import com.example.notefix.ui.screens.ConverterScreen
 import com.example.notefix.ui.screens.ExportStudioScreen
+import com.example.notefix.ui.screens.PersonalNotesScreen
 import com.example.notefix.ui.screens.SettingsScreen
 import com.example.notefix.ui.screens.SymbolGuideScreen
 import com.example.notefix.ui.theme.LocalNoteFixColors
@@ -180,14 +183,14 @@ private fun NoteFixApp(
     var pendingCardIndex by remember { mutableStateOf(0) }
 
     val saveFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(state.exportMimeType),
+        contract = ActivityResultContracts.CreateDocument(state.activeExportMimeType),
     ) { uri ->
         if (uri != null) {
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     try {
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(state.exportPayload.toByteArray(Charsets.UTF_8))
+                            stream.write(state.activeExportPayload.toByteArray(Charsets.UTF_8))
                         }
                         true
                     } catch (_: Exception) {
@@ -204,7 +207,7 @@ private fun NoteFixApp(
     ) { uri ->
         if (uri != null) {
             val blocksSnapshot = state.activeExportBlocks
-            val titleSnapshot = state.documentTitle
+            val titleSnapshot = state.activeExportTitle
             val configSnapshot = state.exportConfig
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
@@ -233,7 +236,7 @@ private fun NoteFixApp(
     ) { uri ->
         if (uri != null) {
             val blocksSnapshot = state.activeExportBlocks
-            val titleSnapshot = state.documentTitle
+            val titleSnapshot = state.activeExportTitle
             val configSnapshot = state.exportConfig
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
@@ -262,7 +265,7 @@ private fun NoteFixApp(
     ) { uri ->
         if (uri != null) {
             val blocksSnapshot = state.activeExportBlocks
-            val titleSnapshot = state.documentTitle
+            val titleSnapshot = state.activeExportTitle
             val configSnapshot = state.exportConfig
             val indexSnapshot = pendingCardIndex
             scope.launch {
@@ -293,7 +296,7 @@ private fun NoteFixApp(
     ) { treeUri ->
         if (treeUri != null) {
             val blocksSnapshot = state.activeExportBlocks
-            val titleSnapshot = state.documentTitle
+            val titleSnapshot = state.activeExportTitle
             val configSnapshot = state.exportConfig
             val baseNameSnapshot = state.safeFileBaseName
             scope.launch {
@@ -348,10 +351,17 @@ private fun NoteFixApp(
     }
 
     if (state.overlay == AppOverlay.EDITOR) {
+        val personalDraft = state.activeNoteDraft
+        val copiedNoteMsg = stringResource(R.string.snackbar_note_copied)
+        val deletedNoteMsg = stringResource(R.string.snackbar_note_deleted)
+        val sentHomeMsg = stringResource(R.string.snackbar_note_sent_home)
+        val pinnedMsg = stringResource(R.string.snackbar_note_pinned)
+        val unpinnedMsg = stringResource(R.string.snackbar_note_unpinned)
+
         Box(modifier = Modifier.fillMaxSize()) {
             BlockEditorScreen(
-                documentTitle = state.documentTitle,
-                items = state.editableItems,
+                documentTitle = state.activeEditorTitle,
+                items = state.activeEditorItems,
                 onBack = viewModel::navigateBackFromOverlay,
                 onUpdateTitle = viewModel::updateDocumentTitle,
                 onToggleSelect = viewModel::toggleItemSelection,
@@ -361,9 +371,39 @@ private fun NoteFixApp(
                 onMoveUp = viewModel::moveItemUp,
                 onMoveDown = viewModel::moveItemDown,
                 onDelete = viewModel::deleteItem,
-                onSaveEdit = viewModel::updateItem,
-                onAddItem = { kind, text, beforeId -> viewModel.addItem(kind, text, beforeId) },
+                onSaveBlocks = viewModel::updateItemBlocks,
+                onAddBlocks = { kind, blocks, beforeId -> viewModel.addItemBlocks(kind, blocks, beforeId) },
+                fixOptions = state.options,
                 onOpenExportStudio = { viewModel.openExportStudio(fromEditor = true) },
+                isPinned = personalDraft?.pinned == true,
+                onTogglePin = personalDraft?.let { draft ->
+                    {
+                        viewModel.togglePinPersonalNote(draft.id)
+                        showMessage(if (draft.pinned) unpinnedMsg else pinnedMsg)
+                    }
+                },
+                onCopyNote = personalDraft?.let {
+                    {
+                        val text = viewModel.activePersonalNoteText()
+                        if (text.isNotEmpty() &&
+                            ClipboardHelper.copyPlainText(context, text, state.activeEditorTitle)
+                        ) {
+                            showMessage(copiedNoteMsg)
+                        }
+                    }
+                },
+                onSendToHome = personalDraft?.let {
+                    {
+                        viewModel.sendActivePersonalNoteToHome()
+                        showMessage(sentHomeMsg)
+                    }
+                },
+                onDeleteNote = personalDraft?.let { draft ->
+                    {
+                        viewModel.deletePersonalNote(draft.id)
+                        showMessage(deletedNoteMsg)
+                    }
+                },
             )
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -378,11 +418,11 @@ private fun NoteFixApp(
     if (state.overlay == AppOverlay.EXPORT_STUDIO) {
         Box(modifier = Modifier.fillMaxSize()) {
             ExportStudioScreen(
-                documentTitle = state.documentTitle,
-                itemCount = if (state.editableItems.isNotEmpty()) state.selectedItemCount else state.activeExportBlocks.size,
+                documentTitle = state.activeExportTitle,
+                itemCount = state.activeExportItemCount,
                 blocks = state.activeExportBlocks,
-                noteSourceText = state.sourceText,
-                noteExtension = state.exportExtension,
+                noteSourceText = state.activeExportSourceText,
+                noteExtension = state.activeExportExtension,
                 config = state.exportConfig,
                 onBack = viewModel::navigateBackFromOverlay,
                 onUpdateConfig = viewModel::updateExportConfig,
@@ -401,7 +441,7 @@ private fun NoteFixApp(
                     saveAllCardsFolderLauncher.launch(null)
                 },
                 onExportNote = {
-                    saveFileLauncher.launch("${state.safeFileBaseName}.${state.exportExtension}")
+                    saveFileLauncher.launch("${state.safeFileBaseName}.${state.activeExportExtension}")
                 },
             )
             SnackbarHost(
@@ -426,6 +466,7 @@ private fun NoteFixApp(
                 NoteFixTopBar(
                     copied = copied,
                     canCopy = state.hasContent,
+                    showCopyAction = state.currentTab != AppTab.NOTES,
                     darkMode = state.darkMode,
                     onToggleDarkMode = { buttonCenter ->
                         revealController.toggleTheme(
@@ -547,6 +588,25 @@ private fun NoteFixApp(
                                 onShowMessage = showMessage,
                             )
 
+                            AppTab.NOTES -> {
+                                val sentHomeMsg = stringResource(R.string.snackbar_note_sent_home)
+                                PersonalNotesScreen(
+                                    notes = state.personalNotes,
+                                    onCreateNote = viewModel::openNewPersonalNote,
+                                    onOpenNote = viewModel::openPersonalNote,
+                                    onTogglePin = viewModel::togglePinPersonalNote,
+                                    onDeleteNote = viewModel::deletePersonalNote,
+                                    onSendToHome = { note ->
+                                        viewModel.sendPersonalNoteToHome(note.title, note.content)
+                                        showMessage(sentHomeMsg)
+                                    },
+                                    onOpenExportStudio = { note ->
+                                        viewModel.exportPersonalNote(note.title, note.content)
+                                    },
+                                    onShowMessage = showMessage,
+                                )
+                            }
+
                             AppTab.SYMBOLS -> SymbolGuideScreen(onShowMessage = showMessage)
 
                             AppTab.SETTINGS -> SettingsScreen(
@@ -569,6 +629,7 @@ private fun NoteFixApp(
 private fun NoteFixTopBar(
     copied: Boolean,
     canCopy: Boolean,
+    showCopyAction: Boolean,
     darkMode: Boolean,
     onToggleDarkMode: (Offset?) -> Unit,
     onCopy: () -> Unit,
@@ -663,30 +724,32 @@ private fun NoteFixTopBar(
                         }
                     }
 
-                    Button(
-                        onClick = onCopy,
-                        enabled = canCopy,
-                        shape = RoundedCornerShape(9.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.primary,
-                            contentColor = cs.onPrimary,
-                            disabledContainerColor = cs.primary.copy(alpha = 0.4f),
-                            disabledContentColor = cs.onPrimary.copy(alpha = 0.7f),
-                        ),
-                        modifier = Modifier.testTag("copy_fixed_note_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(if (copied) R.string.copied else R.string.copy_fixed_note),
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
-                            maxLines = 1,
-                        )
+                    if (showCopyAction) {
+                        Button(
+                            onClick = onCopy,
+                            enabled = canCopy,
+                            shape = RoundedCornerShape(9.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.primary,
+                                contentColor = cs.onPrimary,
+                                disabledContainerColor = cs.primary.copy(alpha = 0.4f),
+                                disabledContentColor = cs.onPrimary.copy(alpha = 0.7f),
+                            ),
+                            modifier = Modifier.testTag("copy_fixed_note_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(if (copied) R.string.copied else R.string.copy_fixed_note),
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -708,6 +771,12 @@ private val NavItems = listOf(
         labelRes = R.string.nav_converter,
         selectedIcon = Icons.Filled.Home,
         unselectedIcon = Icons.Outlined.Home,
+    ),
+    NavItemSpec(
+        tab = AppTab.NOTES,
+        labelRes = R.string.nav_notes,
+        selectedIcon = Icons.Filled.EditNote,
+        unselectedIcon = Icons.Outlined.EditNote,
     ),
     NavItemSpec(
         tab = AppTab.SYMBOLS,

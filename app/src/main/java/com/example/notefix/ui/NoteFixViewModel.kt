@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.example.notefix.data.ExportConfig
 import com.example.notefix.data.ExportFormat
+import com.example.notefix.data.PersonalNote
+import com.example.notefix.data.PersonalNotesStore
 import com.example.notefix.data.PreferencesStore
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.FixResult
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.update
 
 enum class AppTab {
     CONVERTER,
+    NOTES,
     SYMBOLS,
     SETTINGS,
 }
@@ -46,7 +49,15 @@ data class NoteFixUiState(
     val editableItems: List<EditableItem> = emptyList(),
     val hasCustomEdits: Boolean = false,
     val exportConfig: ExportConfig = ExportConfig(),
+    val personalNotes: List<PersonalNote> = emptyList(),
+    val activeNoteDraft: PersonalNote? = null,
+    val noteEditorTitle: String = "",
+    val noteEditorItems: List<EditableItem> = emptyList(),
+    val exportFromPersonalNote: Boolean = false,
 ) {
+
+    val isEditingPersonalNote: Boolean
+        get() = activeNoteDraft != null
 
     val hasContent: Boolean
         get() = rawInput.isNotBlank() || editableItems.isNotEmpty()
@@ -57,16 +68,54 @@ data class NoteFixUiState(
     val selectedItemCount: Int
         get() = editableItems.count { it.selected }
 
+    val activeEditorTitle: String
+        get() = if (isEditingPersonalNote) noteEditorTitle.ifBlank { "Untitled note" } else documentTitle
+
+    val activeEditorItems: List<EditableItem>
+        get() = if (isEditingPersonalNote) noteEditorItems else editableItems
+
+    val activeExportTitle: String
+        get() = if (exportFromPersonalNote) noteEditorTitle.ifBlank { "Untitled note" } else documentTitle
+
+    val activeExportItemCount: Int
+        get() = if (exportFromPersonalNote) {
+            noteEditorItems.count { it.selected }
+        } else if (editableItems.isNotEmpty()) {
+            selectedItemCount
+        } else {
+            activeExportBlocks.size
+        }
+
     val activeExportBlocks: List<NoteBlock>
-        get() = if (editableItems.isNotEmpty()) {
+        get() = if (exportFromPersonalNote) {
+            noteEditorItems.filter { it.selected }.flatMap { it.blocks }
+        } else if (editableItems.isNotEmpty()) {
             editableItems.filter { it.selected }.flatMap { it.blocks }
         } else {
             result.blocks
         }
 
+    val activeExportSourceText: String
+        get() = if (exportFromPersonalNote) {
+            noteEditorItems.filter { it.selected }.joinToString("\n\n") {
+                EditableItemHelper.serializeToMarkdown(it)
+            }
+        } else {
+            sourceText
+        }
+
+    val activeExportExtension: String
+        get() = if (exportFromPersonalNote) "md" else exportExtension
+
+    val activeExportMimeType: String
+        get() = if (exportFromPersonalNote) "text/markdown" else exportMimeType
+
+    val activeExportPayload: String
+        get() = if (exportFromPersonalNote) activeExportSourceText else exportPayload
+
     val safeFileBaseName: String
         get() {
-            val cleaned = documentTitle
+            val cleaned = activeExportTitle
                 .lowercase()
                 .replace(Regex("[^a-z0-9]+"), "-")
                 .trim('-')
@@ -106,6 +155,7 @@ data class NoteFixUiState(
 
 class NoteFixViewModel(application: Application) : AndroidViewModel(application) {
     private val store = PreferencesStore(application)
+    private val personalNotesStore = PersonalNotesStore(application)
     private var itemIdCounter = 1L
 
     private val _uiState = MutableStateFlow(
@@ -115,6 +165,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             val savedDark = store.loadDarkMode()
             val savedFromCenter = store.loadThemeTransitionFromCenter()
             val savedExportConfig = store.loadExportConfig()
+            val savedPersonalNotes = personalNotesStore.loadNotes()
             val initialResult = LatexFixer.fixNotebookNote(savedInput, savedOptions)
             NoteFixUiState(
                 rawInput = savedInput,
@@ -124,6 +175,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 result = initialResult,
                 documentTitle = EditableItemHelper.deriveTitle(initialResult.blocks),
                 exportConfig = savedExportConfig,
+                personalNotes = savedPersonalNotes,
             )
         }
     )
@@ -132,7 +184,14 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     private fun nextItemId(): Long = itemIdCounter++
 
     fun selectTab(tab: AppTab) {
-        _uiState.update { it.copy(currentTab = tab, overlay = AppOverlay.NONE) }
+        _uiState.update {
+            it.copy(
+                currentTab = tab,
+                overlay = AppOverlay.NONE,
+                activeNoteDraft = null,
+                exportFromPersonalNote = false,
+            )
+        }
     }
 
     fun updateInput(newInput: String) {
@@ -219,6 +278,8 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             state.copy(
                 overlay = AppOverlay.EDITOR,
                 returnToEditorFromStudio = false,
+                activeNoteDraft = null,
+                exportFromPersonalNote = false,
                 editableItems = items,
                 documentTitle = title,
             )
@@ -227,7 +288,8 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
 
     fun openExportStudio(fromEditor: Boolean = false, preferredFormat: ExportFormat? = null) {
         _uiState.update { state ->
-            val items = ensureItemsPopulated(state)
+            val fromPersonal = fromEditor && state.isEditingPersonalNote
+            val items = if (fromPersonal) state.editableItems else ensureItemsPopulated(state)
             val title = if (state.documentTitle.isBlank()) {
                 EditableItemHelper.deriveTitle(state.result.blocks)
             } else {
@@ -241,6 +303,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             state.copy(
                 overlay = AppOverlay.EXPORT_STUDIO,
                 returnToEditorFromStudio = fromEditor,
+                exportFromPersonalNote = fromPersonal,
                 editableItems = items,
                 documentTitle = title,
                 exportConfig = nextConfig,
@@ -255,112 +318,212 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                     if (state.returnToEditorFromStudio) {
                         state.copy(overlay = AppOverlay.EDITOR, returnToEditorFromStudio = false)
                     } else {
-                        state.copy(overlay = AppOverlay.NONE, returnToEditorFromStudio = false)
+                        state.copy(
+                            overlay = AppOverlay.NONE,
+                            returnToEditorFromStudio = false,
+                            activeNoteDraft = if (state.exportFromPersonalNote) null else state.activeNoteDraft,
+                            exportFromPersonalNote = false,
+                        )
                     }
                 }
-                AppOverlay.EDITOR -> state.copy(overlay = AppOverlay.NONE, returnToEditorFromStudio = false)
+                AppOverlay.EDITOR -> state.copy(
+                    overlay = AppOverlay.NONE,
+                    returnToEditorFromStudio = false,
+                    activeNoteDraft = null,
+                    exportFromPersonalNote = false,
+                )
                 AppOverlay.NONE -> state
             }
         }
     }
 
+    private fun serializeBlocks(items: List<EditableItem>): String {
+        return items.joinToString("\n\n") { EditableItemHelper.serializeToMarkdown(it) }
+    }
+
+    private fun persistPersonalNoteState(
+        state: NoteFixUiState,
+        title: String,
+        items: List<EditableItem>,
+    ): NoteFixUiState {
+        val draft = state.activeNoteDraft ?: return state
+        val trimmedTitle = title.trim()
+        val content = serializeBlocks(items)
+        val exists = state.personalNotes.any { it.id == draft.id }
+        if (trimmedTitle.isEmpty() && content.isBlank() && !exists) {
+            return state.copy(
+                noteEditorTitle = trimmedTitle,
+                noteEditorItems = items,
+            )
+        }
+        val updatedNote = draft.copy(
+            title = trimmedTitle,
+            content = content,
+            updatedAt = System.currentTimeMillis(),
+        )
+        val updatedList = PersonalNotesStore.sortNotes(
+            if (exists) {
+                state.personalNotes.map { if (it.id == updatedNote.id) updatedNote else it }
+            } else {
+                state.personalNotes + updatedNote
+            }
+        )
+        personalNotesStore.saveNotes(updatedList)
+        return state.copy(
+            personalNotes = updatedList,
+            activeNoteDraft = updatedNote,
+            noteEditorTitle = trimmedTitle,
+            noteEditorItems = items,
+        )
+    }
+
     fun updateDocumentTitle(title: String) {
-        _uiState.update { it.copy(documentTitle = title.ifBlank { "Fixed Note" }) }
+        _uiState.update { state ->
+            if (state.isEditingPersonalNote) {
+                persistPersonalNoteState(state, title, state.noteEditorItems)
+            } else {
+                state.copy(documentTitle = title.ifBlank { "Fixed Note" })
+            }
+        }
     }
 
     fun toggleItemSelection(id: Long) {
         _uiState.update { state ->
-            state.copy(
-                editableItems = state.editableItems.map { item ->
-                    if (item.id == id) item.copy(selected = !item.selected) else item
-                }
-            )
+            if (state.isEditingPersonalNote) {
+                state.copy(
+                    noteEditorItems = state.noteEditorItems.map { item ->
+                        if (item.id == id) item.copy(selected = !item.selected) else item
+                    }
+                )
+            } else {
+                state.copy(
+                    editableItems = state.editableItems.map { item ->
+                        if (item.id == id) item.copy(selected = !item.selected) else item
+                    }
+                )
+            }
         }
     }
 
     fun selectAllItems() {
         _uiState.update { state ->
-            state.copy(editableItems = state.editableItems.map { it.copy(selected = true) })
+            if (state.isEditingPersonalNote) {
+                state.copy(noteEditorItems = state.noteEditorItems.map { it.copy(selected = true) })
+            } else {
+                state.copy(editableItems = state.editableItems.map { it.copy(selected = true) })
+            }
         }
     }
 
     fun clearItemSelection() {
         _uiState.update { state ->
-            state.copy(editableItems = state.editableItems.map { it.copy(selected = false) })
+            if (state.isEditingPersonalNote) {
+                state.copy(noteEditorItems = state.noteEditorItems.map { it.copy(selected = false) })
+            } else {
+                state.copy(editableItems = state.editableItems.map { it.copy(selected = false) })
+            }
         }
     }
 
     fun selectItemsByKind(kind: EditableItemKind) {
         _uiState.update { state ->
-            state.copy(
-                editableItems = state.editableItems.map { item ->
-                    item.copy(selected = item.kind == kind)
-                }
-            )
+            if (state.isEditingPersonalNote) {
+                state.copy(
+                    noteEditorItems = state.noteEditorItems.map { item ->
+                        item.copy(selected = item.kind == kind)
+                    }
+                )
+            } else {
+                state.copy(
+                    editableItems = state.editableItems.map { item ->
+                        item.copy(selected = item.kind == kind)
+                    }
+                )
+            }
         }
     }
 
     fun moveItemUp(id: Long) {
         _uiState.update { state ->
-            val list = state.editableItems.toMutableList()
+            val list = state.activeEditorItems.toMutableList()
             val idx = list.indexOfFirst { it.id == id }
             if (idx > 0) {
                 val moved = list.removeAt(idx)
                 list.add(idx - 1, moved)
             }
-            state.copy(editableItems = list, hasCustomEdits = true)
+            if (state.isEditingPersonalNote) {
+                persistPersonalNoteState(state, state.noteEditorTitle, list)
+            } else {
+                state.copy(editableItems = list, hasCustomEdits = true)
+            }
         }
     }
 
     fun moveItemDown(id: Long) {
         _uiState.update { state ->
-            val list = state.editableItems.toMutableList()
+            val list = state.activeEditorItems.toMutableList()
             val idx = list.indexOfFirst { it.id == id }
             if (idx in 0 until list.lastIndex) {
                 val moved = list.removeAt(idx)
                 list.add(idx + 1, moved)
             }
-            state.copy(editableItems = list, hasCustomEdits = true)
+            if (state.isEditingPersonalNote) {
+                persistPersonalNoteState(state, state.noteEditorTitle, list)
+            } else {
+                state.copy(editableItems = list, hasCustomEdits = true)
+            }
         }
     }
 
     fun deleteItem(id: Long) {
         _uiState.update { state ->
-            state.copy(
-                editableItems = state.editableItems.filterNot { it.id == id },
-                hasCustomEdits = true,
-            )
+            val filtered = state.activeEditorItems.filterNot { it.id == id }
+            if (state.isEditingPersonalNote) {
+                persistPersonalNoteState(state, state.noteEditorTitle, filtered)
+            } else {
+                state.copy(editableItems = filtered, hasCustomEdits = true)
+            }
         }
     }
 
     fun updateItem(id: Long, kind: EditableItemKind, rawText: String) {
+        val parsedBlocks = EditableItemHelper.parseEditedText(kind, rawText, _uiState.value.options)
+        updateItemBlocks(id, kind, parsedBlocks)
+    }
+
+    fun updateItemBlocks(id: Long, kind: EditableItemKind, blocks: List<NoteBlock>) {
+        if (blocks.isEmpty()) return
         _uiState.update { state ->
-            val parsedBlocks = EditableItemHelper.parseEditedText(kind, rawText, state.options)
-            if (parsedBlocks.isEmpty()) return@update state
-            state.copy(
-                editableItems = state.editableItems.map { item ->
-                    if (item.id == id) {
-                        item.copy(kind = kind, blocks = parsedBlocks)
-                    } else {
-                        item
-                    }
-                },
-                hasCustomEdits = true,
-            )
+            val updated = state.activeEditorItems.map { item ->
+                if (item.id == id) {
+                    item.copy(kind = kind, blocks = blocks)
+                } else {
+                    item
+                }
+            }
+            if (state.isEditingPersonalNote) {
+                persistPersonalNoteState(state, state.noteEditorTitle, updated)
+            } else {
+                state.copy(editableItems = updated, hasCustomEdits = true)
+            }
         }
     }
 
     fun addItem(kind: EditableItemKind, rawText: String, beforeItemId: Long? = null) {
+        val parsedBlocks = EditableItemHelper.parseEditedText(kind, rawText, _uiState.value.options)
+        addItemBlocks(kind, parsedBlocks, beforeItemId)
+    }
+
+    fun addItemBlocks(kind: EditableItemKind, blocks: List<NoteBlock>, beforeItemId: Long? = null) {
+        if (blocks.isEmpty()) return
         _uiState.update { state ->
-            val parsedBlocks = EditableItemHelper.parseEditedText(kind, rawText, state.options)
-            if (parsedBlocks.isEmpty()) return@update state
             val newItem = EditableItem(
                 id = nextItemId(),
                 kind = kind,
-                blocks = parsedBlocks,
+                blocks = blocks,
                 selected = true,
             )
-            val updatedList = state.editableItems.toMutableList()
+            val updatedList = state.activeEditorItems.toMutableList()
             val targetIdx = if (beforeItemId != null) {
                 updatedList.indexOfFirst { it.id == beforeItemId }
             } else {
@@ -371,15 +534,150 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 updatedList.add(newItem)
             }
-            state.copy(
-                editableItems = updatedList,
-                hasCustomEdits = true,
-            )
+            if (state.isEditingPersonalNote) {
+                persistPersonalNoteState(state, state.noteEditorTitle, updatedList)
+            } else {
+                state.copy(editableItems = updatedList, hasCustomEdits = true)
+            }
         }
     }
 
     fun updateExportConfig(config: ExportConfig) {
         store.saveExportConfig(config)
         _uiState.update { it.copy(exportConfig = config) }
+    }
+
+    // ---- Personal Notes Actions ----
+
+    fun openNewPersonalNote() {
+        val fresh = PersonalNote()
+        _uiState.update {
+            it.copy(
+                activeNoteDraft = fresh,
+                noteEditorTitle = "",
+                noteEditorItems = emptyList(),
+                overlay = AppOverlay.EDITOR,
+                returnToEditorFromStudio = false,
+                exportFromPersonalNote = false,
+            )
+        }
+    }
+
+    fun openPersonalNote(id: String) {
+        val note = _uiState.value.personalNotes.firstOrNull { it.id == id } ?: return
+        val parsedBlocks = if (note.content.isNotBlank()) {
+            LatexFixer.fixNotebookNote(note.content, _uiState.value.options).blocks
+        } else {
+            emptyList()
+        }
+        val items = EditableItemHelper.groupBlocks(parsedBlocks, ::nextItemId)
+        _uiState.update {
+            it.copy(
+                activeNoteDraft = note,
+                noteEditorTitle = note.title,
+                noteEditorItems = items,
+                overlay = AppOverlay.EDITOR,
+                returnToEditorFromStudio = false,
+                exportFromPersonalNote = false,
+            )
+        }
+    }
+
+    fun togglePinPersonalNote(id: String) {
+        _uiState.update { state ->
+            val updatedList = PersonalNotesStore.sortNotes(
+                state.personalNotes.map { note ->
+                    if (note.id == id) note.copy(pinned = !note.pinned) else note
+                }
+            )
+            personalNotesStore.saveNotes(updatedList)
+            val active = state.activeNoteDraft?.let { draft ->
+                if (draft.id == id) {
+                    updatedList.firstOrNull { it.id == id } ?: draft.copy(pinned = !draft.pinned)
+                } else {
+                    draft
+                }
+            }
+            state.copy(personalNotes = updatedList, activeNoteDraft = active)
+        }
+    }
+
+    fun deletePersonalNote(id: String) {
+        _uiState.update { state ->
+            val updatedList = state.personalNotes.filterNot { it.id == id }
+            personalNotesStore.saveNotes(updatedList)
+            val closeOverlay = state.activeNoteDraft?.id == id
+            state.copy(
+                personalNotes = updatedList,
+                activeNoteDraft = if (closeOverlay) null else state.activeNoteDraft,
+                noteEditorTitle = if (closeOverlay) "" else state.noteEditorTitle,
+                noteEditorItems = if (closeOverlay) emptyList() else state.noteEditorItems,
+                exportFromPersonalNote = if (closeOverlay) false else state.exportFromPersonalNote,
+                overlay = if (closeOverlay) AppOverlay.NONE else state.overlay,
+            )
+        }
+    }
+
+    fun activePersonalNoteText(): String {
+        val state = _uiState.value
+        val title = state.noteEditorTitle.trim()
+        val body = serializeBlocks(state.noteEditorItems).trim()
+        return listOf(title, body).filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+
+    fun sendActivePersonalNoteToHome() {
+        val state = _uiState.value
+        val body = serializeBlocks(state.noteEditorItems)
+        sendPersonalNoteToHome(state.noteEditorTitle, body)
+    }
+
+    private fun composeNoteInput(title: String, content: String): String {
+        val cleanTitle = title.trim()
+        val cleanBody = content.trim()
+        return when {
+            cleanBody.isEmpty() -> cleanTitle
+            cleanTitle.isEmpty() || cleanBody.startsWith("#") -> content
+            else -> "# $cleanTitle\n\n$content"
+        }
+    }
+
+    fun sendPersonalNoteToHome(title: String, content: String) {
+        val payload = composeNoteInput(title, content)
+        store.saveInput(payload)
+        _uiState.update { state ->
+            val updatedResult = LatexFixer.fixNotebookNote(payload, state.options)
+            val derivedTitle = title.trim().ifEmpty { EditableItemHelper.deriveTitle(updatedResult.blocks) }
+            state.copy(
+                currentTab = AppTab.CONVERTER,
+                overlay = AppOverlay.NONE,
+                activeNoteDraft = null,
+                exportFromPersonalNote = false,
+                rawInput = payload,
+                result = updatedResult,
+                editableItems = emptyList(),
+                hasCustomEdits = false,
+                documentTitle = derivedTitle,
+            )
+        }
+    }
+
+    fun exportPersonalNote(title: String, content: String) {
+        val payload = composeNoteInput(title, content)
+        val parsedBlocks = if (payload.isNotBlank()) {
+            LatexFixer.fixNotebookNote(payload, _uiState.value.options).blocks
+        } else {
+            emptyList()
+        }
+        val items = EditableItemHelper.groupBlocks(parsedBlocks, ::nextItemId)
+        _uiState.update { state ->
+            state.copy(
+                overlay = AppOverlay.EXPORT_STUDIO,
+                returnToEditorFromStudio = false,
+                activeNoteDraft = null,
+                exportFromPersonalNote = true,
+                noteEditorTitle = title.trim(),
+                noteEditorItems = items,
+            )
+        }
     }
 }

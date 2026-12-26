@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,17 +26,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,17 +63,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.notefix.engine.FixOptions
+import com.example.notefix.engine.NoteBlock
 import com.example.notefix.ui.EditableItem
-import com.example.notefix.ui.EditableItemHelper
 import com.example.notefix.ui.EditableItemKind
+import com.example.notefix.ui.components.BlockContentDialog
 import com.example.notefix.ui.components.NotePreview
-import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 
 @Composable
@@ -83,9 +89,15 @@ fun BlockEditorScreen(
     onMoveUp: (Long) -> Unit,
     onMoveDown: (Long) -> Unit,
     onDelete: (Long) -> Unit,
-    onSaveEdit: (id: Long, kind: EditableItemKind, text: String) -> Unit,
-    onAddItem: (kind: EditableItemKind, text: String, beforeItemId: Long?) -> Unit,
+    onSaveBlocks: (id: Long, kind: EditableItemKind, blocks: List<NoteBlock>) -> Unit,
+    onAddBlocks: (kind: EditableItemKind, blocks: List<NoteBlock>, beforeItemId: Long?) -> Unit,
+    fixOptions: FixOptions,
     onOpenExportStudio: () -> Unit,
+    isPinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
+    onCopyNote: (() -> Unit)? = null,
+    onSendToHome: (() -> Unit)? = null,
+    onDeleteNote: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -95,6 +107,8 @@ fun BlockEditorScreen(
     val allSelected = items.isNotEmpty() && selectedCount == items.size
 
     var showTitleDialog by remember { mutableStateOf(false) }
+    var showDeleteNoteDialog by remember { mutableStateOf(false) }
+    var overflowExpanded by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<EditableItem?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var insertBeforeItemId by remember { mutableStateOf<Long?>(null) }
@@ -158,6 +172,21 @@ fun BlockEditorScreen(
                                 color = colors.textMuted,
                             )
                         }
+                        if (onTogglePin != null) {
+                            IconButton(
+                                onClick = onTogglePin,
+                                modifier = Modifier.testTag("editor_pin_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = stringResource(
+                                        if (isPinned) R.string.notes_action_unpin else R.string.notes_action_pin
+                                    ),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { showTitleDialog = true },
                             modifier = Modifier.testTag("editor_rename_button"),
@@ -181,6 +210,83 @@ fun BlockEditorScreen(
                                 contentDescription = stringResource(R.string.cd_add_block),
                                 tint = cs.onSurface,
                             )
+                        }
+                        if (onCopyNote != null || onSendToHome != null || onDeleteNote != null) {
+                            Box {
+                                IconButton(
+                                    onClick = { overflowExpanded = true },
+                                    modifier = Modifier.testTag("editor_more_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MoreVert,
+                                        contentDescription = stringResource(R.string.notes_action_more),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = overflowExpanded,
+                                    onDismissRequest = { overflowExpanded = false },
+                                    containerColor = cs.surface,
+                                ) {
+                                    if (onCopyNote != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.notes_action_copy)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ContentCopy,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onCopyNote()
+                                            },
+                                        )
+                                    }
+                                    if (onSendToHome != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.notes_action_send_home)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.OpenInNew,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onSendToHome()
+                                            },
+                                        )
+                                    }
+                                    if (onDeleteNote != null) {
+                                        if (onCopyNote != null || onSendToHome != null) {
+                                            HorizontalDivider(color = colors.borderSubtle)
+                                        }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = stringResource(R.string.notes_action_delete),
+                                                    color = colors.danger,
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = colors.danger,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                showDeleteNoteDialog = true
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = cs.outline, thickness = 1.dp)
@@ -370,11 +476,12 @@ fun BlockEditorScreen(
         BlockContentDialog(
             dialogTitle = stringResource(R.string.editor_edit_block_title),
             initialKind = currentEdit.kind,
-            initialText = remember(currentEdit) { EditableItemHelper.serializeToMarkdown(currentEdit) },
+            initialBlocks = currentEdit.blocks,
+            fixOptions = fixOptions,
             allowKindChange = false,
             onDismiss = { editingItem = null },
-            onSave = { kind, text ->
-                onSaveEdit(currentEdit.id, kind, text)
+            onSaveBlocks = { kind, blocks ->
+                onSaveBlocks(currentEdit.id, kind, blocks)
                 editingItem = null
             },
         )
@@ -391,16 +498,62 @@ fun BlockEditorScreen(
                 }
             ),
             initialKind = EditableItemKind.PARAGRAPH,
-            initialText = "",
+            initialBlocks = emptyList(),
+            fixOptions = fixOptions,
             allowKindChange = true,
             onDismiss = {
                 insertBeforeItemId = null
                 showAddDialog = false
             },
-            onSave = { kind, text ->
-                onAddItem(kind, text, targetBeforeId)
+            onSaveBlocks = { kind, blocks ->
+                onAddBlocks(kind, blocks, targetBeforeId)
                 insertBeforeItemId = null
                 showAddDialog = false
+            },
+        )
+    }
+
+    if (showDeleteNoteDialog && onDeleteNote != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteNoteDialog = false },
+            containerColor = cs.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.notes_delete_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = cs.onSurface,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.notes_delete_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteNoteDialog = false
+                        onDeleteNote()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.danger,
+                        contentColor = cs.onError,
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.testTag("editor_delete_note_confirm"),
+                ) {
+                    Text(stringResource(R.string.notes_delete_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteNoteDialog = false },
+                    modifier = Modifier.testTag("editor_delete_note_cancel"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -625,90 +778,6 @@ private fun RenameDocumentDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(draft.trim()) },
-                enabled = draft.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-private fun BlockContentDialog(
-    dialogTitle: String,
-    initialKind: EditableItemKind,
-    initialText: String,
-    allowKindChange: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (EditableItemKind, String) -> Unit,
-) {
-    var kind by remember(initialKind) { mutableStateOf(initialKind) }
-    var draft by remember(initialText) { mutableStateOf(initialText) }
-    val cs = MaterialTheme.colorScheme
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(dialogTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (allowKindChange) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        EditableItemKind.entries.forEach { option ->
-                            val selected = kind == option
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (selected) cs.primaryContainer else cs.surfaceVariant,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { kind = option },
-                            ) {
-                                Text(
-                                    text = option.badge,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    textStyle = TextStyle(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 12.5.sp,
-                        lineHeight = 19.sp,
-                        color = cs.onSurface,
-                    ),
-                    placeholder = {
-                        Text(stringResource(R.string.editor_block_hint))
-                    },
-                    minLines = 5,
-                    maxLines = 12,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(kind, draft) },
                 enabled = draft.isNotBlank(),
             ) {
                 Text(stringResource(R.string.action_save))
