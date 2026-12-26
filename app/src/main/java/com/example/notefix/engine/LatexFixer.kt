@@ -27,6 +27,7 @@ object LatexFixer {
     private val BLOCK_BRACKET_LINE = Regex("^\\\\\\[([\\s\\S]+)\\\\\\]$")
     private val BLOCK_DOLLAR_LINE = Regex("^\\$\\$([\\s\\S]+)\\$\\$$")
     private val HEADING_REGEX = Regex("^(#{1,6})\\s+(.+)$")
+    private val HR_REGEX = Regex("^(?:(?:-[ \\t]*){3,}|(?:\\*[ \\t]*){3,}|(?:_[ \\t]*){3,})$")
     private val OUTER_BOLD_REGEX = Regex("^\\*\\*([^*][\\s\\S]*?)\\*\\*$")
     private val UL_REGEX = Regex("^[-*•◦▪]\\s+(.+)$")
     private val OL_REGEX = Regex("^(\\d+)[.)]\\s+(.+)$")
@@ -911,6 +912,17 @@ object LatexFixer {
                 plainParts.add(formatInlineMarkdownToPlain(processed))
                 mdParts.add("> ${formatInlineMarkdownToPlain(processed)}")
                 blocks.add(NoteBlock.Quote(parseInlineSpans(processed, options.preserveBoldItalic)))
+                i++
+                continue
+            }
+
+            // 5b. Horizontal rule (---, ***, ___)
+            if (HR_REGEX.matches(trimmed)) {
+                closeLists()
+                htmlParts.add("<hr>")
+                plainParts.add("────────────────────────")
+                mdParts.add("---")
+                blocks.add(NoteBlock.Divider)
                 i++
                 continue
             }

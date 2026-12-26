@@ -200,6 +200,14 @@ fun NotePreview(
                 is NoteBlock.Table -> {
                     PreviewTable(block = block)
                 }
+
+                is NoteBlock.Divider -> {
+                    HorizontalDivider(
+                        color = cs.outline,
+                        thickness = 1.dp,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
             }
         }
     }

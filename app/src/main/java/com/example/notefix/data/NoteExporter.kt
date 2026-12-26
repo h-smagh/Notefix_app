@@ -345,6 +345,13 @@ object NoteExporter {
             val palette: PaperPalette,
             spacingAfter: Float,
         ) : DrawableChunk(headerHeight + rowHeights.sum(), spacingAfter)
+
+        class DividerChunk(
+            val color: Int,
+            val strokeWidth: Float,
+            spacingBefore: Float = 0f,
+            spacingAfter: Float,
+        ) : DrawableChunk(max(strokeWidth, 1f), spacingAfter, spacingBefore)
     }
 
     private data class PlacedChunk(val chunk: DrawableChunk, val y: Float)
@@ -372,6 +379,7 @@ object NoteExporter {
                     headers = block.headers.map(::stripSpans),
                     rows = block.rows.map { row -> row.map(::stripSpans) },
                 )
+                is NoteBlock.Divider -> block
             }
         }
     }
@@ -1156,6 +1164,17 @@ object NoteExporter {
                         )
                     )
                 }
+
+                is NoteBlock.Divider -> {
+                    chunks.add(
+                        DrawableChunk.DividerChunk(
+                            color = palette.border,
+                            strokeWidth = max(0.75f, 0.85f * scale),
+                            spacingBefore = 4f * scale,
+                            spacingAfter = 9f * scale,
+                        )
+                    )
+                }
             }
         }
         return chunks
@@ -1365,6 +1384,15 @@ object NoteExporter {
                 canvas.restore()
 
                 canvas.drawRoundRect(totalRect, radius, radius, borderPaint)
+            }
+
+            is DrawableChunk.DividerChunk -> {
+                val lineY = startY + chunk.height / 2f
+                val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = chunk.color
+                    strokeWidth = chunk.strokeWidth
+                }
+                canvas.drawLine(startX, lineY, startX + contentWidth, lineY, divPaint)
             }
         }
     }

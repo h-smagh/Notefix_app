@@ -55,6 +55,7 @@ sealed interface NoteBlock {
         val headers: List<List<InlineSpan>>,
         val rows: List<List<List<InlineSpan>>>,
     ) : NoteBlock
+    data object Divider : NoteBlock
 }
 
 data class FixResult(

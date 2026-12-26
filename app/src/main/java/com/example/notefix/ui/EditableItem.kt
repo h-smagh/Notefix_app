@@ -12,6 +12,7 @@ enum class EditableItemKind(val badge: String, val pluralLabel: String) {
     EQUATION("EQUATION", "Equations"),
     QUOTE("QUOTE", "Quotes"),
     TABLE("TABLE", "Tables"),
+    DIVIDER("DIVIDER", "Dividers"),
 }
 
 data class EditableItem(
@@ -57,6 +58,10 @@ object EditableItemHelper {
                     result.add(EditableItem(id = nextId(), kind = EditableItemKind.TABLE, blocks = listOf(block)))
                     i++
                 }
+                is NoteBlock.Divider -> {
+                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.DIVIDER, blocks = listOf(block)))
+                    i++
+                }
             }
         }
         return result
@@ -94,6 +99,7 @@ object EditableItemHelper {
                     }
                     (listOf(headerLine, sepLine) + bodyLines).joinToString("\n")
                 }
+                is NoteBlock.Divider -> "---"
             }
         }
     }
@@ -122,6 +128,7 @@ object EditableItemHelper {
             EditableItemKind.LIST -> trimmed
             EditableItemKind.PARAGRAPH -> trimmed
             EditableItemKind.TABLE -> trimmed
+            EditableItemKind.DIVIDER -> "---"
         }
 
         val parsed = LatexFixer.fixNotebookNote(candidate, options).blocks
