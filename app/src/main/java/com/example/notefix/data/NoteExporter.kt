@@ -952,9 +952,9 @@ object NoteExporter {
                         4 -> 11.4f
                         else -> 10.8f
                     } * scale
-                    val barW = if (!isEditorial && block.level == 2) 3f * scale else 0f
-                    val barGap = if (!isEditorial && block.level == 2) 7f * scale else 0f
-                    val availW = max(1, (contentWidth - barW - barGap).toInt())
+                    val barW = 0f
+                    val barGap = 0f
+                    val availW = max(1, contentWidth.toInt())
                     val paint = makeTextPaint(headingFont, size, palette.textPrimary, bold = headingFakeBold)
                     val spanned = buildSpanned(
                         spans = block.spans,
@@ -1041,7 +1041,7 @@ object NoteExporter {
 
                 is NoteBlock.ListItem -> {
                     val bodySize = if (isEditorial) 9.4f else 10.4f
-                    val indent = block.depth * (if (isEditorial) 15f else 14f) * scale
+                    val indent = block.depth * 14f * scale
                     val markerWidth = (if (block.ordered) 16f else 11.5f) * scale
                     val textOffset = indent + markerWidth
                     val availW = max(1, (contentWidth - textOffset).toInt())
@@ -1062,7 +1062,7 @@ object NoteExporter {
                             markerOffset = indent,
                             textLayout = layout,
                             textOffset = textOffset,
-                            isBullet = !block.ordered && isEditorial,
+                            isBullet = !block.ordered,
                             bulletDepth = block.depth,
                             bulletColor = palette.accentBar,
                             bulletRadius = (if (block.depth == 0) 1.65f else 1.5f) * scale,
@@ -1089,12 +1089,24 @@ object NoteExporter {
                     val headerPaint = makeTextPaint(bodyFont, tableFontSize, palette.boldColor, bold = !isEditorial)
                     val cellPaint = makeTextPaint(bodyFont, tableFontSize, palette.textBody)
 
-                    val cellAlign = if (isEditorial) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+                    val headerAlign = if (isEditorial) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+                    val hasMultilineOrBulletedCells = block.rows.any { row ->
+                        row.any { spans ->
+                            val raw = spans.joinToString("") { it.text }.trimStart()
+                            raw.contains('\n') || raw.startsWith("•") || raw.startsWith("◦") ||
+                                raw.startsWith("▪") || raw.startsWith("- ")
+                        }
+                    }
+                    val bodyAlign = if (isEditorial && !hasMultilineOrBulletedCells) {
+                        Layout.Alignment.ALIGN_CENTER
+                    } else {
+                        Layout.Alignment.ALIGN_NORMAL
+                    }
                     val headerLayouts = (0 until colCount).map { c ->
                         val cellW = max(1, (colWidths[c] - padH * 2f).toInt())
                         val spans = block.headers.getOrNull(c).orEmpty()
                         val spanned = buildSpanned(spans, fonts, palette, palette.boldColor, forceBold = !isEditorial)
-                        makeStaticLayout(spanned, headerPaint, cellW, cellAlign, lineMult = 1.18f)
+                        makeStaticLayout(spanned, headerPaint, cellW, headerAlign, lineMult = 1.18f)
                     }
                     val headerHeight = (headerLayouts.maxOfOrNull { it.height } ?: 0) + padV * 2f
 
@@ -1103,7 +1115,7 @@ object NoteExporter {
                             val cellW = max(1, (colWidths[c] - padH * 2f).toInt())
                             val spans = row.getOrNull(c).orEmpty()
                             val spanned = buildSpanned(spans, fonts, palette, palette.boldColor)
-                            makeStaticLayout(spanned, cellPaint, cellW, cellAlign, lineMult = 1.18f)
+                            makeStaticLayout(spanned, cellPaint, cellW, bodyAlign, lineMult = 1.18f)
                         }
                     }
                     val rowHeights = rowLayouts.map { r ->
