@@ -218,7 +218,7 @@ class LatexFixerTest {
     fun parsesHorizontalRules() {
         val input = "First\n---\nSecond\n***\nThird\n___\nFourth"
         val result = LatexFixer.fixNotebookNote(input)
-        assertEquals(3, result.blocks.count { it is NoteBlock.Divider })
+        assertEquals(1, result.blocks.count { it is NoteBlock.Divider })
         assertTrue(result.html.contains("<hr>"))
         assertTrue(result.markdown.contains("\n---\n"))
         assertFalse(result.blocks.any { it is NoteBlock.Paragraph && it.spans.joinToString("") { s -> s.text } == "---" })

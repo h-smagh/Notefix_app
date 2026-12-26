@@ -286,19 +286,12 @@ object NoteExporter {
             val level: Int,
             val layout: StaticLayout,
             val accentColor: Int,
-            val dividerColor: Int,
             val barWidth: Float,
             val barGap: Float,
-            val h1DividerGap: Float,
-            val editorialMode: Boolean,
             spacingBefore: Float = 0f,
             spacingAfter: Float,
         ) : DrawableChunk(
-            height = if (level == 1 || (editorialMode && level <= 3)) {
-                layout.height + h1DividerGap + 1f
-            } else {
-                layout.height.toFloat()
-            },
+            height = layout.height.toFloat(),
             spacingAfter = spacingAfter,
             spacingBefore = spacingBefore,
         )
@@ -1002,11 +995,8 @@ object NoteExporter {
                             level = block.level,
                             layout = layout,
                             accentColor = palette.accentBar,
-                            dividerColor = palette.border,
                             barWidth = barW,
                             barGap = barGap,
-                            h1DividerGap = 4.5f * scale,
-                            editorialMode = isEditorial,
                             spacingBefore = spaceBefore,
                             spacingAfter = if (block.level <= 2) 8.5f * scale else 6.5f * scale,
                         )
@@ -1233,22 +1223,6 @@ object NoteExporter {
                 canvas.translate(startX + chunk.barWidth + chunk.barGap, startY)
                 chunk.layout.draw(canvas)
                 canvas.restore()
-
-                if (chunk.editorialMode && chunk.level <= 3) {
-                    val lineY = startY + chunk.layout.height + chunk.h1DividerGap
-                    val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = chunk.dividerColor
-                        strokeWidth = max(0.75f, 0.8f * scale)
-                    }
-                    canvas.drawLine(startX, lineY, startX + contentWidth * 0.44f, lineY, divPaint)
-                } else if (chunk.level == 1) {
-                    val lineY = startY + chunk.layout.height + chunk.h1DividerGap
-                    val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = chunk.dividerColor
-                        strokeWidth = max(0.8f, 0.85f * scale)
-                    }
-                    canvas.drawLine(startX, lineY, startX + contentWidth, lineY, divPaint)
-                }
             }
 
             is DrawableChunk.TextChunk -> {
