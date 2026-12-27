@@ -88,9 +88,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -103,6 +107,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -115,12 +120,14 @@ import com.example.notefix.ui.EditableItemKind
 import com.example.notefix.ui.components.BlockEditorBody
 import com.example.notefix.ui.components.BlockEditorDraftState
 import com.example.notefix.ui.components.BlockFormatToolbarBar
+import com.example.notefix.ui.components.BlockKindDragGhost
 import com.example.notefix.ui.components.BlockQuickInsertBar
 import com.example.notefix.ui.components.FolderPickerDialog
 import com.example.notefix.ui.components.NotePreview
 import com.example.notefix.ui.components.SymbolPickerSheet
 import com.example.notefix.ui.components.rememberBlockEditorDraftState
 import com.example.notefix.ui.theme.LocalNoteFixColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -191,11 +198,20 @@ fun BlockEditorScreen(
     var showDeleteNoteDialog by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var showHeaderQuickPicker by remember { mutableStateOf(false) }
-    var insertAboveItemId by remember { mutableStateOf<Long?>(null) }
 
-    // Drag-to-reorder state
+    // Drag-to-reorder existing blocks
     var draggingItemId by remember { mutableStateOf<Long?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    // Drag-to-insert new block from quick-insert bar
+    var draggingNewKind by remember { mutableStateOf<EditableItemKind?>(null) }
+    var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
+    var dropTargetIndex by remember { mutableStateOf<Int?>(null) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+    var rootWidth by remember { mutableFloatStateOf(0f) }
+    var listTopRoot by remember { mutableFloatStateOf(0f) }
+    var listBottomRoot by remember { mutableFloatStateOf(0f) }
+    var ghostSize by remember { mutableStateOf(IntSize.Zero) }
 
     val latestItems by rememberUpdatedState(items)
     val latestOnDragStart by rememberUpdatedState(onDragStart)
@@ -204,7 +220,37 @@ fun BlockEditorScreen(
 
     fun dismissQuickPickers() {
         showHeaderQuickPicker = false
-        insertAboveItemId = null
+    }
+
+    fun clearNewBlockDrag() {
+        draggingNewKind = null
+        dropTargetIndex = null
+    }
+
+    fun computeDropTarget(pointerRoot: Offset): Int? {
+        val cancelThresholdPx = with(density) { 12.dp.toPx() }
+        if (pointerRoot.y < listTopRoot - cancelThresholdPx) return null
+        val currentItems = latestItems
+        if (currentItems.isEmpty()) return 0
+        val layoutInfo = listState.layoutInfo
+        val visible = layoutInfo.visibleItemsInfo.filter { it.key is Long }
+        if (visible.isEmpty()) return currentItems.size
+        val pointerInViewport = pointerRoot.y - listTopRoot + layoutInfo.viewportStartOffset
+        val firstAfter = visible.firstOrNull { info ->
+            pointerInViewport < info.offset + info.size / 2f
+        }
+        return (firstAfter?.index ?: (visible.last().index + 1)).coerceIn(0, currentItems.size)
+    }
+
+    fun updateDropTarget(pointerRoot: Offset) {
+        dragPointerRoot = pointerRoot
+        val next = computeDropTarget(pointerRoot)
+        if (next != dropTargetIndex) {
+            dropTargetIndex = next
+            if (next != null) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
     }
 
     fun commitActiveEditAndClose() {
@@ -237,16 +283,44 @@ fun BlockEditorScreen(
         }
     }
 
-    // Clear inline editor or inline picker if its block disappeared (e.g., deleted or undone)
-    LaunchedEffect(items, editingItemId, insertAboveItemId) {
+    fun finishNewBlockDrag() {
+        val kind = draggingNewKind
+        val targetIdx = dropTargetIndex
+        val currentItems = latestItems
+        clearNewBlockDrag()
+        if (kind != null && targetIdx != null) {
+            val beforeId = currentItems.getOrNull(targetIdx)?.id
+            insertAndEdit(kind, beforeItemId = beforeId)
+        }
+    }
+
+    // Smooth continuous auto-scroll while holding a new block near the list edges
+    LaunchedEffect(draggingNewKind) {
+        if (draggingNewKind == null) return@LaunchedEffect
+        while (draggingNewKind != null) {
+            if (latestItems.isNotEmpty() && listBottomRoot > listTopRoot) {
+                val y = dragPointerRoot.y
+                when {
+                    y > listBottomRoot - edgeThresholdPx && y <= listBottomRoot + edgeThresholdPx -> {
+                        listState.scrollBy(scrollStepPx)
+                        updateDropTarget(dragPointerRoot)
+                    }
+                    y >= listTopRoot - 12f && y < listTopRoot + edgeThresholdPx -> {
+                        listState.scrollBy(-scrollStepPx)
+                        updateDropTarget(dragPointerRoot)
+                    }
+                }
+            }
+            delay(16L)
+        }
+    }
+
+    // Clear inline editor if its block disappeared (e.g., deleted or undone)
+    LaunchedEffect(items, editingItemId) {
         val currentId = editingItemId
         if (currentId != null && items.none { it.id == currentId }) {
             editingItemId = null
             newlyAddedItemId = null
-        }
-        val aboveId = insertAboveItemId
-        if (aboveId != null && items.none { it.id == aboveId }) {
-            insertAboveItemId = null
         }
         if (items.isEmpty() && selectionMode) {
             selectionMode = false
@@ -262,14 +336,17 @@ fun BlockEditorScreen(
         }
     }
 
-    // Intercept back press for inline editing, quick-insert bars, or Select mode before closing
-    BackHandler(enabled = editingItemId != null) {
+    // Intercept back press for drag-insert, inline editing, quick-insert bar, or Select mode
+    BackHandler(enabled = draggingNewKind != null) {
+        clearNewBlockDrag()
+    }
+    BackHandler(enabled = draggingNewKind == null && editingItemId != null) {
         commitActiveEditAndClose()
     }
-    BackHandler(enabled = editingItemId == null && (showHeaderQuickPicker || insertAboveItemId != null)) {
+    BackHandler(enabled = draggingNewKind == null && editingItemId == null && showHeaderQuickPicker) {
         dismissQuickPickers()
     }
-    BackHandler(enabled = editingItemId == null && !showHeaderQuickPicker && insertAboveItemId == null && selectionMode) {
+    BackHandler(enabled = draggingNewKind == null && editingItemId == null && !showHeaderQuickPicker && selectionMode) {
         selectionMode = false
     }
 
@@ -299,7 +376,11 @@ fun BlockEditorScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(cs.background),
+            .background(cs.background)
+            .onGloballyPositioned { coords ->
+                rootOrigin = coords.positionInRoot()
+                rootWidth = coords.size.width.toFloat()
+            },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top bar
@@ -607,7 +688,7 @@ fun BlockEditorScreen(
                                 Surface(
                                     onClick = {
                                         commitActiveEditAndClose()
-                                        insertAboveItemId = null
+                                        clearNewBlockDrag()
                                         showHeaderQuickPicker = !showHeaderQuickPicker
                                     },
                                     shape = RoundedCornerShape(9.dp),
@@ -647,7 +728,7 @@ fun BlockEditorScreen(
                             }
                         }
 
-                        // Compact 7-icon quick-insert row right below the + Block button
+                        // Compact 6-icon quick-insert row right below the + Block button
                         AnimatedVisibility(
                             visible = showHeaderQuickPicker,
                             enter = expandVertically(spring()) + fadeIn(),
@@ -658,6 +739,24 @@ fun BlockEditorScreen(
                                 BlockQuickInsertBar(
                                     onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = null) },
                                     testTagPrefix = "header_quick_add",
+                                    draggingKind = draggingNewKind,
+                                    showDragHint = true,
+                                    onDragInsertStart = { kind, rootPos ->
+                                        commitActiveEditAndClose()
+                                        if (selectionMode) selectionMode = false
+                                        draggingNewKind = kind
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        updateDropTarget(rootPos)
+                                    },
+                                    onDragInsertMove = { rootPos ->
+                                        updateDropTarget(rootPos)
+                                    },
+                                    onDragInsertEnd = {
+                                        finishNewBlockDrag()
+                                    },
+                                    onDragInsertCancel = {
+                                        clearNewBlockDrag()
+                                    },
                                     modifier = Modifier.background(cs.surfaceVariant.copy(alpha = 0.45f)),
                                 )
                             }
@@ -716,6 +815,11 @@ fun BlockEditorScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            listTopRoot = pos.y
+                            listBottomRoot = pos.y + coords.size.height
+                        }
                         .padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -723,6 +827,13 @@ fun BlockEditorScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (draggingNewKind != null && dropTargetIndex == 0) {
+                            DropInsertionLine(
+                                modifier = Modifier
+                                    .widthIn(max = 420.dp)
+                                    .testTag("editor_drop_line_empty"),
+                            )
+                        }
                         Icon(
                             imageVector = Icons.Outlined.Description,
                             contentDescription = null,
@@ -736,7 +847,6 @@ fun BlockEditorScreen(
                         )
                         Button(
                             onClick = {
-                                insertAboveItemId = null
                                 showHeaderQuickPicker = true
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -759,14 +869,19 @@ fun BlockEditorScreen(
                     state = listState,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            listTopRoot = pos.y
+                            listBottomRoot = pos.y + coords.size.height
+                        },
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
                         top = 12.dp,
                         bottom = 24.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(if (selectionMode) 10.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     itemsIndexed(
@@ -868,6 +983,11 @@ fun BlockEditorScreen(
                                 customActions = actions
                             }
 
+                        val showDropBefore = draggingNewKind != null && dropTargetIndex == index
+                        val showDropAfterLast = draggingNewKind != null &&
+                            index == items.lastIndex &&
+                            dropTargetIndex == items.size
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -875,18 +995,11 @@ fun BlockEditorScreen(
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .then(if (isDragging) Modifier else Modifier.animateItem()),
                         ) {
-                            if (!selectionMode && index > 0) {
-                                BlockInsertGap(
-                                    itemId = item.id,
-                                    isExpanded = insertAboveItemId == item.id,
-                                    anyDragging = draggingItemId != null,
-                                    onToggle = {
-                                        commitActiveEditAndClose()
-                                        showHeaderQuickPicker = false
-                                        insertAboveItemId = if (insertAboveItemId == item.id) null else item.id
-                                    },
-                                    onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = item.id) },
-                                    onClose = { insertAboveItemId = null },
+                            if (showDropBefore) {
+                                DropInsertionLine(
+                                    modifier = Modifier
+                                        .padding(bottom = 10.dp)
+                                        .testTag("editor_drop_line_$index"),
                                 )
                             }
 
@@ -938,9 +1051,6 @@ fun BlockEditorScreen(
                                         editingItemId = null
                                         newlyAddedItemId = null
                                     }
-                                    if (insertAboveItemId == item.id) {
-                                        insertAboveItemId = null
-                                    }
                                     onDelete(item.id)
                                 },
                                 modifier = Modifier
@@ -954,6 +1064,14 @@ fun BlockEditorScreen(
                                         }
                                     },
                             )
+
+                            if (showDropAfterLast) {
+                                DropInsertionLine(
+                                    modifier = Modifier
+                                        .padding(top = 10.dp)
+                                        .testTag("editor_drop_line_${items.size}"),
+                                )
+                            }
                         }
                     }
 
@@ -1074,6 +1192,34 @@ fun BlockEditorScreen(
                     }
                 }
             }
+        }
+
+        val activeDragKind = draggingNewKind
+        if (activeDragKind != null) {
+            val liftPx = with(density) { 44.dp.toPx() }
+            val edgeMarginPx = with(density) { 8.dp.toPx() }
+            BlockKindDragGhost(
+                kind = activeDragKind,
+                modifier = Modifier
+                    .zIndex(10f)
+                    .onSizeChanged { ghostSize = it }
+                    .graphicsLayer {
+                        val measured = ghostSize != IntSize.Zero
+                        alpha = if (measured) 1f else 0f
+                        val rawX = (dragPointerRoot.x - rootOrigin.x) - ghostSize.width / 2f
+                        val maxX = (rootWidth - ghostSize.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                        translationX = if (rootWidth > 0f && measured) {
+                            rawX.coerceIn(edgeMarginPx, maxX)
+                        } else {
+                            rawX
+                        }
+                        translationY = ((dragPointerRoot.y - rootOrigin.y) - ghostSize.height - liftPx)
+                            .coerceAtLeast(edgeMarginPx)
+                        scaleX = 1.05f
+                        scaleY = 1.05f
+                    }
+                    .testTag("editor_block_drag_ghost"),
+            )
         }
     }
 
@@ -1516,114 +1662,37 @@ private fun RenameDocumentDialog(
 }
 
 @Composable
-private fun BlockInsertGap(
-    itemId: Long,
-    isExpanded: Boolean,
-    anyDragging: Boolean,
-    onToggle: () -> Unit,
-    onInsertKind: (EditableItemKind) -> Unit,
-    onClose: () -> Unit,
-) {
+private fun DropInsertionLine(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val colors = LocalNoteFixColors.current
-    val insertCd = stringResource(R.string.cd_add_block_above)
-
-    if (anyDragging && !isExpanded) {
-        Spacer(modifier = Modifier.height(14.dp))
-        return
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        AnimatedVisibility(
-            visible = !isExpanded,
-            enter = fadeIn(spring()),
-            exit = fadeOut(spring()),
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(cs.primary, CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(9.dp)
+                .background(cs.primary.copy(alpha = 0.2f), RoundedCornerShape(4.5.dp)),
+            contentAlignment = Alignment.Center,
         ) {
             Box(
-                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .height(48.dp)
-                    .clickable(onClick = onToggle)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = insertCd
-                    }
-                    .testTag("block_insert_gap_$itemId"),
-            ) {
-                HorizontalDivider(
-                    color = colors.borderSubtle.copy(alpha = 0.7f),
-                    thickness = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = cs.background,
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
+                    .height(3.dp)
+                    .background(cs.primary, CircleShape),
+            )
         }
-
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(spring()) + fadeIn(),
-            exit = shrinkVertically(spring()) + fadeOut(),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = cs.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.editor_insert_above_label),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = cs.primary,
-                        )
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("above_quick_add_close_$itemId"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.action_cancel),
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    BlockQuickInsertBar(
-                        onInsertKind = onInsertKind,
-                        testTagPrefix = "above_quick_add_$itemId",
-                    )
-                }
-            }
-        }
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(cs.primary, CircleShape),
+        )
     }
 }
-
