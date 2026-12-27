@@ -162,7 +162,7 @@ fun NotePreview(
                 }
 
                 is NoteBlock.ListItem -> {
-                    val startPad = (block.depth * 18).dp
+                    val startPad = (block.depth * 24).dp
                     val annotated = remember(block.spans, cs.onSurface, colors.codeBg) {
                         buildSpannedText(block.spans, cs.onSurface, colors.codeBg)
                     }

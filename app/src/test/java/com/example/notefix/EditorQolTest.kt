@@ -134,7 +134,7 @@ class EditorQolTest {
             ),
         )
         val state = EditableItemHelper.paragraphBlocksToRichState(original)
-        assertEquals("Intro:\n• Bold item\n  1. Nested", state.text)
+        assertEquals("Intro:\n• Bold item\n    1. Nested", state.text)
 
         val rebuilt = EditableItemHelper.richStateToParagraphBlocks(state)
         assertEquals(original, rebuilt)
@@ -147,23 +147,30 @@ class EditorQolTest {
         assertFalse(bullet.canOutdentList())
 
         val level1 = bullet.indentListLines(increase = true)
-        assertEquals("  ◦ Item", level1.text)
+        assertEquals("    ◦ Item", level1.text)
         assertTrue(level1.canIndentList())
         assertTrue(level1.canOutdentList())
 
         val level2 = level1.indentListLines(increase = true)
-        assertEquals("    ▪ Item", level2.text)
+        assertEquals("        ▪ Item", level2.text)
         assertFalse(level2.canIndentList())
         assertTrue(level2.canOutdentList())
 
         // Outdent returns cleanly to level 1 and level 0
-        assertEquals("  ◦ Item", level2.indentListLines(increase = false).text)
+        assertEquals("    ◦ Item", level2.indentListLines(increase = false).text)
         assertEquals("• Item", level1.indentListLines(increase = false).text)
+
+        // Legacy 2-space Markdown indents are still recognized as level 1
+        val legacy = com.example.notefix.ui.components.RichTextState.fromPlainText("  ◦ Legacy")
+        assertTrue(legacy.canIndentList())
+        assertTrue(legacy.canOutdentList())
+        assertEquals("        ▪ Legacy", legacy.indentListLines(increase = true).text)
+        assertEquals("• Legacy", legacy.indentListLines(increase = false).text)
 
         // Numbered subpoint restarts at 1., and outdenting continues parent numbering
         val twoMain = com.example.notefix.ui.components.RichTextState.fromPlainText("1. Main\n2. Sub")
         val sub = twoMain.indentListLines(increase = true)
-        assertEquals("1. Main\n  1. Sub", sub.text)
+        assertEquals("1. Main\n    1. Sub", sub.text)
         val backOut = sub.indentListLines(increase = false)
         assertEquals("1. Main\n2. Sub", backOut.text)
     }

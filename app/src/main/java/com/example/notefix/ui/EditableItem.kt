@@ -221,7 +221,7 @@ object EditableItemHelper {
                 }
                 is NoteBlock.ListItem -> {
                     if (prev != null) appendPlain("\n")
-                    val indent = "  ".repeat(block.depth.coerceIn(0, 2))
+                    val indent = com.example.notefix.ui.components.LIST_INDENT_STEP.repeat(block.depth.coerceIn(0, 2))
                     val marker = if (block.ordered) block.marker else com.example.notefix.ui.components.bulletMarkerForDepth(block.depth)
                     appendPlain("$indent$marker ")
                     appendSpans(block.spans)
@@ -277,7 +277,7 @@ object EditableItemHelper {
                 bulletMatch != null -> {
                     flushParagraph()
                     val indent = bulletMatch.groupValues[1]
-                    val depth = (indent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                    val depth = com.example.notefix.ui.components.listIndentDepth(indent)
                     val prefixLen = indent.length + bulletMatch.groupValues[2].length + 1
                     val contentSpans = state.spansFromRange(lineStart + prefixLen, lineEnd)
                     if (contentSpans.any { it.text.isNotBlank() }) {
@@ -296,7 +296,7 @@ object EditableItemHelper {
                     val indent = numberMatch.groupValues[1]
                     val num = numberMatch.groupValues[2]
                     val delim = numberMatch.groupValues[3]
-                    val depth = (indent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                    val depth = com.example.notefix.ui.components.listIndentDepth(indent)
                     val prefixLen = indent.length + num.length + delim.length + 1
                     val contentSpans = state.spansFromRange(lineStart + prefixLen, lineEnd)
                     if (contentSpans.any { it.text.isNotBlank() }) {

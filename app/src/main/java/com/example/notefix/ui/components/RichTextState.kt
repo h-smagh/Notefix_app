@@ -33,6 +33,17 @@ enum class ParagraphListKind {
 internal val BULLET_LINE_REGEX = Regex("^([ \\t]*)([•◦▪\\-*]) (.*)$")
 internal val NUMBERED_LINE_REGEX = Regex("^([ \\t]*)(\\d+)([.)]) (.*)$")
 
+internal const val LIST_INDENT_STEP = "    "
+
+internal fun listIndentDepth(indent: String): Int {
+    val width = indent.replace("\t", LIST_INDENT_STEP).length
+    return when {
+        width <= 0 -> 0
+        width <= 4 -> 1
+        else -> 2
+    }
+}
+
 internal fun bulletMarkerForDepth(depth: Int): String = when (depth.coerceIn(0, 2)) {
     0 -> "•"
     1 -> "◦"
@@ -307,7 +318,7 @@ data class RichTextState(
                     nextNum++
                     p
                 } else {
-                    "$indent• "
+                    "$indent${bulletMarkerForDepth(listIndentDepth(indent))} "
                 }
 
                 newTextBuilder.append(newPrefix)
@@ -357,7 +368,7 @@ data class RichTextState(
             if (m == null) {
                 false
             } else {
-                val depth = (m.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                val depth = listIndentDepth(m.groupValues[1])
                 depth < 2
             }
         }
@@ -371,7 +382,7 @@ data class RichTextState(
             if (m == null) {
                 false
             } else {
-                val depth = (m.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                val depth = listIndentDepth(m.groupValues[1])
                 depth > 0
             }
         }
@@ -415,12 +426,12 @@ data class RichTextState(
 
             if (bulletMatch != null) {
                 val oldIndent = bulletMatch.groupValues[1]
-                val oldDepth = (oldIndent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                val oldDepth = listIndentDepth(oldIndent)
                 val newDepth = if (increase) (oldDepth + 1).coerceAtMost(2) else (oldDepth - 1).coerceAtLeast(0)
                 if (newDepth != oldDepth) {
                     changed = true
                     val oldPrefixLen = oldIndent.length + bulletMatch.groupValues[2].length + 1
-                    val newPrefix = "${"  ".repeat(newDepth)}${bulletMarkerForDepth(newDepth)} "
+                    val newPrefix = "${LIST_INDENT_STEP.repeat(newDepth)}${bulletMarkerForDepth(newDepth)} "
                     newTextBuilder.append(newPrefix)
                     repeat(newPrefix.length) { newStyles.add(CharStyle()) }
                     val bodyStart = lStart + oldPrefixLen
@@ -446,7 +457,7 @@ data class RichTextState(
                 }
             } else if (numberMatch != null) {
                 val oldIndent = numberMatch.groupValues[1]
-                val oldDepth = (oldIndent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                val oldDepth = listIndentDepth(oldIndent)
                 val newDepth = if (increase) (oldDepth + 1).coerceAtMost(2) else (oldDepth - 1).coerceAtLeast(0)
                 if (newDepth != oldDepth) {
                     changed = true
@@ -458,7 +469,7 @@ data class RichTextState(
                         val pm = NUMBERED_LINE_REGEX.matchEntire(prevLine)
                         val bm = if (pm == null) BULLET_LINE_REGEX.matchEntire(prevLine) else null
                         if (pm != null) {
-                            val pd = (pm.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                            val pd = listIndentDepth(pm.groupValues[1])
                             if (pd == newDepth) {
                                 newNum = (pm.groupValues[2].toIntOrNull() ?: 0) + 1
                                 break
@@ -466,13 +477,13 @@ data class RichTextState(
                                 break
                             }
                         } else if (bm != null) {
-                            val pd = (bm.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                            val pd = listIndentDepth(bm.groupValues[1])
                             if (pd < newDepth) break
                         } else {
                             break
                         }
                     }
-                    val newPrefix = "${"  ".repeat(newDepth)}$newNum$delim "
+                    val newPrefix = "${LIST_INDENT_STEP.repeat(newDepth)}$newNum$delim "
                     newTextBuilder.append(newPrefix)
                     repeat(newPrefix.length) { newStyles.add(CharStyle()) }
                     val bodyStart = lStart + oldPrefixLen

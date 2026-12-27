@@ -1059,7 +1059,7 @@ object NoteExporter {
 
                 is NoteBlock.ListItem -> {
                     val bodySize = if (isEditorial) 9.4f else 10.4f
-                    val indent = block.depth * 14f * scale
+                    val indent = block.depth * 18f * scale
                     val markerWidth = (if (block.ordered) 16f else 11.5f) * scale
                     val textOffset = indent + markerWidth
                     val availW = max(1, (contentWidth - textOffset).toInt())
