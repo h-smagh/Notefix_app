@@ -81,6 +81,7 @@ internal fun RichTextField(
     placeholder: String,
     textStyle: TextStyle,
     defaultBold: Boolean = false,
+    autoContinueLists: Boolean = false,
     onFocus: (() -> Unit)? = null,
     testTag: String,
     modifier: Modifier = Modifier,
@@ -93,7 +94,7 @@ internal fun RichTextField(
 
     BasicTextField(
         value = state.fieldValue,
-        onValueChange = { onStateChange(state.onValueChange(it)) },
+        onValueChange = { onStateChange(state.onValueChange(it, autoContinueLists = autoContinueLists)) },
         textStyle = textStyle,
         cursorBrush = SolidColor(cs.primary),
         visualTransformation = visualTransformation,

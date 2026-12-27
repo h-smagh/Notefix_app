@@ -19,12 +19,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FormatIndentDecrease
+import androidx.compose.material.icons.automirrored.outlined.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.SubdirectoryArrowLeft
+import androidx.compose.material.icons.outlined.Subscript
+import androidx.compose.material.icons.outlined.Superscript
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +60,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +113,9 @@ internal class BlockEditorDraftState(
     )
 
     var textState by mutableStateOf(
-        run {
+        if (initialKind == EditableItemKind.PARAGRAPH) {
+            EditableItemHelper.paragraphBlocksToRichState(initialBlocks)
+        } else {
             val spans = when (val first = initialBlocks.firstOrNull()) {
                 is NoteBlock.Heading -> first.spans
                 is NoteBlock.Paragraph -> first.spans
@@ -116,31 +126,6 @@ internal class BlockEditorDraftState(
             RichTextState.fromSpans(spans)
         }
     )
-
-    var listIdCounter by mutableLongStateOf(
-        (initialBlocks.count { it is NoteBlock.ListItem }.coerceAtLeast(1)).toLong()
-    )
-    var listOrdered by mutableStateOf(
-        (initialBlocks.firstOrNull { it is NoteBlock.ListItem } as? NoteBlock.ListItem)?.ordered ?: false
-    )
-    val listRows: SnapshotStateList<RichListRow> = mutableStateListOf<RichListRow>().apply {
-        val items = initialBlocks.filterIsInstance<NoteBlock.ListItem>()
-        if (items.isEmpty()) {
-            add(RichListRow(id = 0L, ordered = false, depth = 0, state = RichTextState.empty()))
-        } else {
-            items.forEachIndexed { idx, li ->
-                add(
-                    RichListRow(
-                        id = idx.toLong(),
-                        ordered = li.ordered,
-                        depth = li.depth.coerceIn(0, 2),
-                        state = RichTextState.fromSpans(li.spans),
-                    )
-                )
-            }
-        }
-    }
-    var focusedListIdx by mutableIntStateOf(0)
 
     private val initialTable = initialBlocks.firstOrNull { it is NoteBlock.Table } as? NoteBlock.Table
 
@@ -181,7 +166,6 @@ internal class BlockEditorDraftState(
                     tableRows.getOrNull(focusedCell.rowIndex)?.getOrNull(focusedCell.colIndex)
                 }
             }
-            EditableItemKind.LIST -> listRows.getOrNull(focusedListIdx)?.state
             EditableItemKind.HEADING,
             EditableItemKind.PARAGRAPH,
             EditableItemKind.QUOTE -> textState
@@ -196,7 +180,6 @@ internal class BlockEditorDraftState(
                 tableHeaders.any { it.text.isNotBlank() } ||
                     tableRows.any { row -> row.any { it.text.isNotBlank() } }
             }
-            kind == EditableItemKind.LIST -> listRows.any { it.state.text.isNotBlank() }
             else -> textState.text.isNotBlank()
         }
 
@@ -210,12 +193,6 @@ internal class BlockEditorDraftState(
                     if (focusedCell.colIndex in row.indices) {
                         row[focusedCell.colIndex] = transform(row[focusedCell.colIndex])
                     }
-                }
-            }
-            EditableItemKind.LIST -> {
-                if (focusedListIdx in listRows.indices) {
-                    val current = listRows[focusedListIdx]
-                    listRows[focusedListIdx] = current.copy(state = transform(current.state))
                 }
             }
             EditableItemKind.HEADING,
@@ -264,10 +241,7 @@ internal class BlockEditorDraftState(
             val spans = textState.toSpans()
             if (spans.isEmpty()) emptyList() else listOf(NoteBlock.Heading(headingLevel, spans))
         }
-        EditableItemKind.PARAGRAPH -> {
-            val spans = textState.toSpans()
-            if (spans.isEmpty()) emptyList() else listOf(NoteBlock.Paragraph(spans))
-        }
+        EditableItemKind.PARAGRAPH -> EditableItemHelper.richStateToParagraphBlocks(textState)
         EditableItemKind.QUOTE -> {
             val spans = textState.toSpans()
             if (spans.isEmpty()) emptyList() else listOf(NoteBlock.Quote(spans))
@@ -275,25 +249,6 @@ internal class BlockEditorDraftState(
         EditableItemKind.EQUATION -> {
             val spans = textState.toSpans()
             if (spans.isEmpty()) emptyList() else listOf(NoteBlock.MathBlock(spans))
-        }
-        EditableItemKind.LIST -> {
-            val depthCounters = IntArray(4)
-            listRows.mapNotNull { row ->
-                val spans = row.state.toSpans()
-                if (spans.isEmpty() || row.state.text.isBlank()) {
-                    null
-                } else {
-                    val d = row.depth.coerceIn(0, 2)
-                    depthCounters[d] += 1
-                    for (k in d + 1..3) depthCounters[k] = 0
-                    NoteBlock.ListItem(
-                        ordered = listOrdered,
-                        marker = if (listOrdered) "${depthCounters[d]}." else "-",
-                        depth = d,
-                        spans = spans,
-                    )
-                }
-            }
         }
         EditableItemKind.TABLE -> {
             val allHeadersEmpty = tableHeaders.all { it.text.isBlank() }
@@ -333,8 +288,7 @@ internal class BlockEditorDraftState(
                 textState = RichTextState.fromSpans(fallback)
             }
             EditableItemKind.PARAGRAPH -> {
-                val p = blocks.firstOrNull { it is NoteBlock.Paragraph } as? NoteBlock.Paragraph
-                textState = RichTextState.fromSpans(p?.spans ?: emptyList())
+                textState = EditableItemHelper.paragraphBlocksToRichState(blocks)
             }
             EditableItemKind.QUOTE -> {
                 val q = blocks.firstOrNull { it is NoteBlock.Quote } as? NoteBlock.Quote
@@ -343,33 +297,6 @@ internal class BlockEditorDraftState(
             EditableItemKind.EQUATION -> {
                 val m = blocks.firstOrNull { it is NoteBlock.MathBlock } as? NoteBlock.MathBlock
                 textState = RichTextState.fromSpans(m?.spans ?: emptyList())
-            }
-            EditableItemKind.LIST -> {
-                val items = blocks.filterIsInstance<NoteBlock.ListItem>()
-                listOrdered = items.firstOrNull()?.ordered ?: false
-                listRows.clear()
-                if (items.isEmpty()) {
-                    listRows.add(
-                        RichListRow(
-                            id = listIdCounter++,
-                            ordered = listOrdered,
-                            depth = 0,
-                            state = RichTextState.empty(),
-                        )
-                    )
-                } else {
-                    items.forEach { li ->
-                        listRows.add(
-                            RichListRow(
-                                id = listIdCounter++,
-                                ordered = li.ordered,
-                                depth = li.depth.coerceIn(0, 2),
-                                state = RichTextState.fromSpans(li.spans),
-                            )
-                        )
-                    }
-                }
-                focusedListIdx = 0
             }
             EditableItemKind.TABLE -> {
                 val t = blocks.firstOrNull { it is NoteBlock.Table } as? NoteBlock.Table
@@ -530,34 +457,6 @@ internal fun BlockEditorBody(
             }
 
             if (editMode == BlockEditMode.VISUAL) {
-                if (kind != EditableItemKind.EQUATION) {
-                    RichFormatToolbar(
-                        activeState = state.activeRichState,
-                        showTableHelpers = kind == EditableItemKind.TABLE,
-                        onToggleStyle = { flag ->
-                            state.applyRichTransform { it.toggleStyle(flag) }
-                        },
-                        onInsertBullet = {
-                            state.applyRichTransform { it.insertLinePrefix("• ") }
-                        },
-                        onInsertNewline = {
-                            state.applyRichTransform { it.insertText("\n") }
-                        },
-                        onOpenSymbolPicker = { state.showSymbolPicker = true },
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OmegaSymbolChip(
-                            onClick = { state.showSymbolPicker = true },
-                            testTag = "equation_fmt_symbol",
-                        )
-                    }
-                }
-
                 when (kind) {
                     EditableItemKind.HEADING -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -641,6 +540,7 @@ internal fun BlockEditorBody(
                                     lineHeight = 23.sp,
                                     color = cs.onSurface,
                                 ),
+                                autoContinueLists = true,
                                 testTag = "block_visual_text_input",
                                 modifier = focusModifier
                                     .fillMaxWidth()
@@ -710,53 +610,6 @@ internal fun BlockEditorBody(
                         }
                     }
 
-                    EditableItemKind.LIST -> {
-                        VisualListEditor(
-                            rows = state.listRows,
-                            ordered = state.listOrdered,
-                            focusedIndex = state.focusedListIdx,
-                            onToggleOrdered = { state.listOrdered = it },
-                            onFocusRow = { state.focusedListIdx = it },
-                            onUpdateRowState = { idx, next ->
-                                if (idx in state.listRows.indices) {
-                                    state.listRows[idx] = state.listRows[idx].copy(state = next)
-                                }
-                            },
-                            onIndent = { idx ->
-                                if (idx in state.listRows.indices) {
-                                    val r = state.listRows[idx]
-                                    state.listRows[idx] = r.copy(depth = (r.depth + 1).coerceAtMost(2))
-                                }
-                            },
-                            onOutdent = { idx ->
-                                if (idx in state.listRows.indices) {
-                                    val r = state.listRows[idx]
-                                    state.listRows[idx] = r.copy(depth = (r.depth - 1).coerceAtLeast(0))
-                                }
-                            },
-                            onAddRow = {
-                                val depth = state.listRows.lastOrNull()?.depth ?: 0
-                                state.listRows.add(
-                                    RichListRow(
-                                        id = state.listIdCounter++,
-                                        ordered = state.listOrdered,
-                                        depth = depth,
-                                        state = RichTextState.empty(),
-                                    )
-                                )
-                                state.focusedListIdx = state.listRows.lastIndex
-                            },
-                            onRemoveRow = { idx ->
-                                if (state.listRows.size > 1 && idx in state.listRows.indices) {
-                                    state.listRows.removeAt(idx)
-                                    if (state.focusedListIdx >= state.listRows.size) {
-                                        state.focusedListIdx = state.listRows.lastIndex
-                                    }
-                                }
-                            },
-                        )
-                    }
-
                     EditableItemKind.TABLE -> {
                         VisualTableRichEditor(
                             headers = state.tableHeaders,
@@ -810,57 +663,6 @@ internal fun BlockEditorBody(
                     )
                 }
             } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RawFormatButton(
-                        icon = Icons.Outlined.FormatBold,
-                        label = stringResource(R.string.block_fmt_bold),
-                        contentDescription = stringResource(R.string.block_cd_bold),
-                        onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "**") },
-                    )
-                    RawFormatButton(
-                        icon = Icons.Outlined.FormatItalic,
-                        label = stringResource(R.string.block_fmt_italic),
-                        contentDescription = stringResource(R.string.block_cd_italic),
-                        onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "*") },
-                    )
-                    RawFormatButton(
-                        icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                        label = stringResource(R.string.block_fmt_bullet),
-                        contentDescription = stringResource(R.string.block_cd_bullet),
-                        onClick = { state.rawDraft = insertRawLinePrefix(state.rawDraft, "- ") },
-                    )
-                    RawFormatButton(
-                        icon = Icons.Outlined.Code,
-                        label = stringResource(R.string.block_fmt_code),
-                        contentDescription = stringResource(R.string.block_cd_code),
-                        onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "`") },
-                    )
-                    RawFormatButton(
-                        icon = Icons.Outlined.Functions,
-                        label = stringResource(R.string.block_fmt_math),
-                        contentDescription = stringResource(R.string.block_cd_math),
-                        onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "$") },
-                    )
-                    if (kind == EditableItemKind.TABLE) {
-                        RawFormatButton(
-                            icon = Icons.Outlined.SubdirectoryArrowLeft,
-                            label = stringResource(R.string.block_fmt_br),
-                            contentDescription = stringResource(R.string.block_cd_br),
-                            onClick = { state.rawDraft = insertRawAtCursor(state.rawDraft, "<br>") },
-                        )
-                    }
-                    OmegaSymbolChip(
-                        onClick = { state.showSymbolPicker = true },
-                        testTag = "raw_fmt_symbol",
-                    )
-                }
-
                 OutlinedTextField(
                     value = state.rawDraft,
                     onValueChange = { state.rawDraft = it },
@@ -902,15 +704,296 @@ internal fun BlockEditorBody(
             }
         }
     }
+}
 
-    if (state.showSymbolPicker) {
-        SymbolPickerSheet(
-            onDismiss = { state.showSymbolPicker = false },
-            onInsertSymbol = { symbol ->
-                state.insertSymbol(symbol)
-                state.showSymbolPicker = false
-            },
-        )
+@Composable
+internal fun BlockFormatToolbarBar(
+    state: BlockEditorDraftState,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val kind = state.kind
+    val editMode = state.editMode
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (editMode == BlockEditMode.VISUAL) {
+            if (kind == EditableItemKind.EQUATION) {
+                CompactOmegaToolbarButton(
+                    showLabel = true,
+                    onClick = { state.showSymbolPicker = true },
+                    testTag = "equation_fmt_symbol",
+                )
+            } else {
+                val active = state.activeRichState
+                CompactToolbarIconButton(
+                    icon = Icons.Outlined.FormatBold,
+                    contentDescription = stringResource(R.string.block_cd_bold),
+                    active = active?.isFlagActive(RichStyleFlag.BOLD) == true,
+                    testTag = "rich_fmt_bold",
+                    onClick = { state.applyRichTransform { it.toggleStyle(RichStyleFlag.BOLD) } },
+                )
+                CompactToolbarIconButton(
+                    icon = Icons.Outlined.FormatItalic,
+                    contentDescription = stringResource(R.string.block_cd_italic),
+                    active = active?.isFlagActive(RichStyleFlag.ITALIC) == true,
+                    testTag = "rich_fmt_italic",
+                    onClick = { state.applyRichTransform { it.toggleStyle(RichStyleFlag.ITALIC) } },
+                )
+                CompactToolbarIconButton(
+                    icon = Icons.Outlined.Code,
+                    contentDescription = stringResource(R.string.block_cd_code),
+                    active = active?.isFlagActive(RichStyleFlag.CODE) == true,
+                    testTag = "rich_fmt_code",
+                    onClick = { state.applyRichTransform { it.toggleStyle(RichStyleFlag.CODE) } },
+                )
+                CompactToolbarIconButton(
+                    icon = Icons.Outlined.Superscript,
+                    contentDescription = stringResource(R.string.block_cd_sup),
+                    active = active?.isFlagActive(RichStyleFlag.SUP) == true,
+                    testTag = "rich_fmt_sup",
+                    onClick = { state.applyRichTransform { it.toggleStyle(RichStyleFlag.SUP) } },
+                )
+                CompactToolbarIconButton(
+                    icon = Icons.Outlined.Subscript,
+                    contentDescription = stringResource(R.string.block_cd_sub),
+                    active = active?.isFlagActive(RichStyleFlag.SUB) == true,
+                    testTag = "rich_fmt_sub",
+                    onClick = { state.applyRichTransform { it.toggleStyle(RichStyleFlag.SUB) } },
+                )
+                if (kind == EditableItemKind.PARAGRAPH) {
+                    val activeList = state.textState.activeListKind()
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .width(1.dp)
+                            .height(22.dp)
+                            .background(colors.borderSubtle),
+                    )
+                    CompactToolbarIconButton(
+                        icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                        contentDescription = stringResource(R.string.block_list_bulleted),
+                        active = activeList == ParagraphListKind.BULLETED,
+                        testTag = "rich_fmt_bullet_list",
+                        onClick = { state.applyRichTransform { it.toggleListPrefix(ordered = false) } },
+                    )
+                    CompactToolbarIconButton(
+                        icon = Icons.Outlined.FormatListNumbered,
+                        contentDescription = stringResource(R.string.block_list_numbered),
+                        active = activeList == ParagraphListKind.NUMBERED,
+                        testTag = "rich_fmt_numbered_list",
+                        onClick = { state.applyRichTransform { it.toggleListPrefix(ordered = true) } },
+                    )
+                    if (activeList != ParagraphListKind.NONE) {
+                        CompactToolbarIconButton(
+                            icon = Icons.AutoMirrored.Outlined.FormatIndentDecrease,
+                            contentDescription = stringResource(R.string.block_list_cd_outdent),
+                            active = false,
+                            enabled = state.textState.canOutdentList(),
+                            testTag = "rich_fmt_outdent",
+                            onClick = { state.applyRichTransform { it.indentListLines(increase = false) } },
+                        )
+                        CompactToolbarIconButton(
+                            icon = Icons.AutoMirrored.Outlined.FormatIndentIncrease,
+                            contentDescription = stringResource(R.string.block_list_cd_indent),
+                            active = false,
+                            enabled = state.textState.canIndentList(),
+                            testTag = "rich_fmt_indent",
+                            onClick = { state.applyRichTransform { it.indentListLines(increase = true) } },
+                        )
+                    }
+                }
+                if (kind == EditableItemKind.TABLE) {
+                    CompactToolbarIconButton(
+                        icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                        contentDescription = stringResource(R.string.block_cd_bullet),
+                        active = false,
+                        testTag = "rich_fmt_bullet",
+                        onClick = { state.applyRichTransform { it.insertLinePrefix("• ") } },
+                    )
+                    CompactToolbarIconButton(
+                        icon = Icons.Outlined.SubdirectoryArrowLeft,
+                        contentDescription = stringResource(R.string.block_cd_br),
+                        active = false,
+                        testTag = "rich_fmt_br",
+                        onClick = { state.applyRichTransform { it.insertText("\n") } },
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(colors.borderSubtle),
+                )
+                CompactOmegaToolbarButton(
+                    showLabel = false,
+                    onClick = { state.showSymbolPicker = true },
+                    testTag = "rich_fmt_symbol",
+                )
+            }
+        } else {
+            CompactToolbarIconButton(
+                icon = Icons.Outlined.FormatBold,
+                contentDescription = stringResource(R.string.block_cd_bold),
+                active = false,
+                testTag = "raw_fmt_bold",
+                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "**") },
+            )
+            CompactToolbarIconButton(
+                icon = Icons.Outlined.FormatItalic,
+                contentDescription = stringResource(R.string.block_cd_italic),
+                active = false,
+                testTag = "raw_fmt_italic",
+                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "*") },
+            )
+            CompactToolbarIconButton(
+                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                contentDescription = stringResource(R.string.block_cd_bullet),
+                active = false,
+                testTag = "raw_fmt_bullet",
+                onClick = { state.rawDraft = insertRawLinePrefix(state.rawDraft, "- ") },
+            )
+            CompactToolbarIconButton(
+                icon = Icons.Outlined.Code,
+                contentDescription = stringResource(R.string.block_cd_code),
+                active = false,
+                testTag = "raw_fmt_code",
+                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "`") },
+            )
+            CompactToolbarIconButton(
+                icon = Icons.Outlined.Functions,
+                contentDescription = stringResource(R.string.block_cd_math),
+                active = false,
+                testTag = "raw_fmt_math",
+                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "$") },
+            )
+            if (kind == EditableItemKind.TABLE) {
+                CompactToolbarIconButton(
+                    icon = Icons.Outlined.SubdirectoryArrowLeft,
+                    contentDescription = stringResource(R.string.block_cd_br),
+                    active = false,
+                    testTag = "raw_fmt_br",
+                    onClick = { state.rawDraft = insertRawAtCursor(state.rawDraft, "<br>") },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .width(1.dp)
+                    .height(22.dp)
+                    .background(colors.borderSubtle),
+            )
+            CompactOmegaToolbarButton(
+                showLabel = false,
+                onClick = { state.showSymbolPicker = true },
+                testTag = "raw_fmt_symbol",
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactToolbarIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    enabled: Boolean = true,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics {
+                this.role = Role.Button
+                this.contentDescription = contentDescription
+            }
+            .testTag(testTag),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (active && enabled) cs.primary else Color.Transparent),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = when {
+                    !enabled -> cs.onSurface.copy(alpha = 0.32f)
+                    active -> cs.onPrimary
+                    else -> cs.onSurface
+                },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactOmegaToolbarButton(
+    showLabel: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val cd = stringResource(R.string.symbol_cd_open_picker)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(48.dp)
+            .then(if (showLabel) Modifier.padding(horizontal = 4.dp) else Modifier.width(48.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Button
+                contentDescription = cd
+            }
+            .testTag(testTag),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .height(36.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(cs.primaryContainer.copy(alpha = 0.7f))
+                .padding(horizontal = if (showLabel) 12.dp else 10.dp),
+        ) {
+            Text(
+                text = "Ω",
+                style = TextStyle(
+                    fontFamily = SourceSerifMathFamily,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                ),
+            )
+            if (showLabel) {
+                Text(
+                    text = stringResource(R.string.symbol_btn_label),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = cs.onPrimaryContainer,
+                )
+            }
+        }
     }
 }
 
@@ -983,41 +1066,6 @@ private fun insertRawLinePrefix(value: TextFieldValue, prefix: String): TextFiel
     val needsNewline = cursor > 0 && text[cursor - 1] != '\n'
     val insertion = if (needsNewline) "\n$prefix" else prefix
     return insertRawAtCursor(value, insertion)
-}
-
-@Composable
-private fun RawFormatButton(
-    icon: ImageVector,
-    label: String,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = cs.surfaceVariant,
-        border = BorderStroke(1.dp, cs.outline),
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = cs.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-        }
-    }
 }
 
 @Composable

@@ -173,7 +173,7 @@ fun NotePreview(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
-                            text = block.marker,
+                            text = if (block.ordered) block.marker else bulletMarkerForDepth(block.depth),
                             modifier = Modifier.width(if (block.ordered) 24.dp else 16.dp),
                             style = TextStyle(
                                 fontFamily = PlusJakartaSansFamily,

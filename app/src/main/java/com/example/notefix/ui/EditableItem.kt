@@ -5,10 +5,16 @@ import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.LatexFixer
 import com.example.notefix.engine.NoteBlock
 
+import com.example.notefix.ui.components.BULLET_LINE_REGEX
+import com.example.notefix.ui.components.CharStyle
+import com.example.notefix.ui.components.NUMBERED_LINE_REGEX
+import com.example.notefix.ui.components.RichTextState
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+
 enum class EditableItemKind(val badge: String, val pluralLabel: String) {
     HEADING("HEADING", "Headings"),
     PARAGRAPH("PARAGRAPH", "Paragraphs"),
-    LIST("LIST", "Lists"),
     QUOTE("QUOTE", "Quotes"),
     TABLE("TABLE", "Tables"),
     EQUATION("EQUATION", "Equations"),
@@ -46,7 +52,7 @@ object EditableItemHelper {
                     result.add(
                         EditableItem(
                             id = nextId(),
-                            kind = EditableItemKind.LIST,
+                            kind = EditableItemKind.PARAGRAPH,
                             blocks = grouped,
                         )
                     )
@@ -153,15 +159,6 @@ object EditableItemHelper {
             EditableItemKind.EQUATION -> {
                 if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) trimmed else "$$\n$trimmed\n$$"
             }
-            EditableItemKind.LIST -> {
-                val firstLine = trimmed.lines().firstOrNull()?.trimStart().orEmpty()
-                val alreadyList = firstLine.startsWith("- ") ||
-                    firstLine.startsWith("* ") ||
-                    firstLine.matches(Regex("^\\d+[.)]\\s+.*"))
-                if (alreadyList) trimmed else trimmed.lines().joinToString("\n") { line ->
-                    if (line.isBlank()) "" else "- $line"
-                }
-            }
             EditableItemKind.TABLE -> trimmed
             EditableItemKind.PARAGRAPH -> trimmed
             EditableItemKind.DIVIDER -> "---"
@@ -171,6 +168,186 @@ object EditableItemHelper {
         if (parsed.isNotEmpty()) return parsed
 
         return listOf(NoteBlock.Paragraph(listOf(InlineSpan(trimmed))))
+    }
+
+    fun createEmptyBlocks(kind: EditableItemKind): List<NoteBlock> = when (kind) {
+        EditableItemKind.HEADING -> listOf(NoteBlock.Heading(level = 2, spans = emptyList()))
+        EditableItemKind.PARAGRAPH -> listOf(NoteBlock.Paragraph(spans = emptyList()))
+        EditableItemKind.QUOTE -> listOf(NoteBlock.Quote(spans = emptyList()))
+        EditableItemKind.TABLE -> listOf(
+            NoteBlock.Table(
+                headers = listOf(emptyList(), emptyList()),
+                rows = listOf(listOf(emptyList(), emptyList())),
+            )
+        )
+        EditableItemKind.EQUATION -> listOf(NoteBlock.MathBlock(spans = emptyList()))
+        EditableItemKind.DIVIDER -> listOf(NoteBlock.Divider)
+    }
+
+    fun paragraphBlocksToRichState(blocks: List<NoteBlock>): RichTextState {
+        val textBuilder = StringBuilder()
+        val styleList = mutableListOf<CharStyle>()
+
+        fun appendSpans(spans: List<InlineSpan>) {
+            for (span in spans) {
+                if (span.text.isEmpty()) continue
+                val cs = CharStyle(
+                    bold = span.bold,
+                    italic = span.italic,
+                    code = span.code,
+                    sup = span.sup,
+                    sub = span.sub,
+                )
+                textBuilder.append(span.text)
+                repeat(span.text.length) { styleList.add(cs) }
+            }
+        }
+
+        fun appendPlain(str: String) {
+            if (str.isEmpty()) return
+            textBuilder.append(str)
+            repeat(str.length) { styleList.add(CharStyle()) }
+        }
+
+        var prev: NoteBlock? = null
+        for (block in blocks) {
+            when (block) {
+                is NoteBlock.Paragraph -> {
+                    if (prev != null) {
+                        appendPlain(if (prev is NoteBlock.Paragraph) "\n\n" else "\n")
+                    }
+                    appendSpans(block.spans)
+                    prev = block
+                }
+                is NoteBlock.ListItem -> {
+                    if (prev != null) appendPlain("\n")
+                    val indent = "  ".repeat(block.depth.coerceIn(0, 2))
+                    val marker = if (block.ordered) block.marker else com.example.notefix.ui.components.bulletMarkerForDepth(block.depth)
+                    appendPlain("$indent$marker ")
+                    appendSpans(block.spans)
+                    prev = block
+                }
+                else -> Unit
+            }
+        }
+
+        val text = textBuilder.toString()
+        val active = styleList.lastOrNull() ?: CharStyle()
+        return RichTextState(
+            fieldValue = TextFieldValue(text = text, selection = TextRange(text.length)),
+            styles = styleList,
+            activeStyle = active,
+        )
+    }
+
+    fun richStateToParagraphBlocks(state: RichTextState): List<NoteBlock> {
+        val text = state.text
+        if (text.isEmpty()) return emptyList()
+
+        val result = mutableListOf<NoteBlock>()
+        val currentParaSpans = mutableListOf<InlineSpan>()
+
+        fun flushParagraph() {
+            if (currentParaSpans.isNotEmpty()) {
+                val hasText = currentParaSpans.any { it.text.isNotBlank() }
+                if (hasText) {
+                    // Trim trailing newline spans if any
+                    val cleaned = currentParaSpans.toMutableList()
+                    while (cleaned.isNotEmpty() && cleaned.last().text.isEmpty()) {
+                        cleaned.removeAt(cleaned.lastIndex)
+                    }
+                    if (cleaned.isNotEmpty()) {
+                        result.add(NoteBlock.Paragraph(cleaned))
+                    }
+                }
+                currentParaSpans.clear()
+            }
+        }
+
+        var lineStart = 0
+        while (lineStart <= text.length) {
+            val nl = text.indexOf('\n', lineStart)
+            val lineEnd = if (nl == -1) text.length else nl
+            val line = text.substring(lineStart, lineEnd)
+
+            val bulletMatch = BULLET_LINE_REGEX.matchEntire(line)
+            val numberMatch = if (bulletMatch == null) NUMBERED_LINE_REGEX.matchEntire(line) else null
+
+            when {
+                bulletMatch != null -> {
+                    flushParagraph()
+                    val indent = bulletMatch.groupValues[1]
+                    val depth = (indent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                    val prefixLen = indent.length + bulletMatch.groupValues[2].length + 1
+                    val contentSpans = state.spansFromRange(lineStart + prefixLen, lineEnd)
+                    if (contentSpans.any { it.text.isNotBlank() }) {
+                        result.add(
+                            NoteBlock.ListItem(
+                                ordered = false,
+                                marker = "-",
+                                depth = depth,
+                                spans = contentSpans,
+                            )
+                        )
+                    }
+                }
+                numberMatch != null -> {
+                    flushParagraph()
+                    val indent = numberMatch.groupValues[1]
+                    val num = numberMatch.groupValues[2]
+                    val delim = numberMatch.groupValues[3]
+                    val depth = (indent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                    val prefixLen = indent.length + num.length + delim.length + 1
+                    val contentSpans = state.spansFromRange(lineStart + prefixLen, lineEnd)
+                    if (contentSpans.any { it.text.isNotBlank() }) {
+                        result.add(
+                            NoteBlock.ListItem(
+                                ordered = true,
+                                marker = "$num.",
+                                depth = depth,
+                                spans = contentSpans,
+                            )
+                        )
+                    }
+                }
+                line.isBlank() -> {
+                    flushParagraph()
+                }
+                else -> {
+                    if (currentParaSpans.isNotEmpty()) {
+                        currentParaSpans.add(InlineSpan("\n"))
+                    }
+                    currentParaSpans.addAll(state.spansFromRange(lineStart, lineEnd))
+                }
+            }
+
+            if (nl == -1) break
+            lineStart = nl + 1
+        }
+        flushParagraph()
+        return result
+    }
+
+    fun isItemContentEmpty(item: EditableItem): Boolean = when (item.kind) {
+        EditableItemKind.DIVIDER -> false
+        EditableItemKind.HEADING -> item.blocks.filterIsInstance<NoteBlock.Heading>()
+            .all { h -> h.spans.all { it.text.isBlank() } }
+        EditableItemKind.PARAGRAPH -> item.blocks.all { block ->
+            when (block) {
+                is NoteBlock.Paragraph -> block.spans.all { it.text.isBlank() }
+                is NoteBlock.ListItem -> block.spans.all { it.text.isBlank() }
+                else -> true
+            }
+        }
+        EditableItemKind.QUOTE -> item.blocks.filterIsInstance<NoteBlock.Quote>()
+            .all { q -> q.spans.all { it.text.isBlank() } }
+        EditableItemKind.EQUATION -> item.blocks.filterIsInstance<NoteBlock.MathBlock>()
+            .all { m -> m.spans.all { it.text.isBlank() } }
+        EditableItemKind.TABLE -> item.blocks.filterIsInstance<NoteBlock.Table>()
+            .all { t ->
+                t.headers.all { cell -> cell.all { it.text.isBlank() } } &&
+                    t.rows.all { row -> row.all { cell -> cell.all { it.text.isBlank() } } }
+            }
     }
 
     private fun serializeSpans(spans: List<InlineSpan>): String {

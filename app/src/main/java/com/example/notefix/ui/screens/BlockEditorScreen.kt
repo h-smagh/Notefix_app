@@ -21,15 +21,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -72,7 +75,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -104,11 +106,15 @@ import com.example.R
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.NoteBlock
 import com.example.notefix.ui.EditableItem
+import com.example.notefix.ui.EditableItemHelper
 import com.example.notefix.ui.EditableItemKind
-import com.example.notefix.ui.components.BlockContentDialog
 import com.example.notefix.ui.components.BlockEditorBody
+import com.example.notefix.ui.components.BlockEditorDraftState
+import com.example.notefix.ui.components.BlockFormatToolbarBar
+import com.example.notefix.ui.components.BlockQuickInsertBar
 import com.example.notefix.ui.components.FolderPickerDialog
 import com.example.notefix.ui.components.NotePreview
+import com.example.notefix.ui.components.SymbolPickerSheet
 import com.example.notefix.ui.components.rememberBlockEditorDraftState
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import kotlinx.coroutines.launch
@@ -135,7 +141,8 @@ fun BlockEditorScreen(
     onDuplicate: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onSaveBlocks: (id: Long, kind: EditableItemKind, blocks: List<NoteBlock>) -> Unit,
-    onAddBlocks: (kind: EditableItemKind, blocks: List<NoteBlock>, beforeItemId: Long?) -> Unit,
+    onInsertEmptyBlock: (kind: EditableItemKind, beforeItemId: Long?) -> Long,
+    onDiscardEmptyBlock: (id: Long) -> Unit,
     fixOptions: FixOptions,
     onOpenExportStudio: () -> Unit,
     isPinned: Boolean = false,
@@ -163,14 +170,24 @@ fun BlockEditorScreen(
 
     var selectionMode by remember { mutableStateOf(false) }
     var editingItemId by remember { mutableStateOf<Long?>(null) }
-    var commitActiveEditRef by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var newlyAddedItemId by remember { mutableStateOf<Long?>(null) }
+
+    val editingItem = if (selectionMode) null else items.firstOrNull { it.id == editingItemId }
+    val activeDraftState = editingItem?.let { item ->
+        rememberBlockEditorDraftState(
+            key = item.id,
+            initialKind = item.kind,
+            initialBlocks = item.blocks,
+            fixOptions = fixOptions,
+        )
+    }
 
     var showTitleDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
     var showDeleteNoteDialog by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
-    var showAddDialog by remember { mutableStateOf(false) }
-    var insertBeforeItemId by remember { mutableStateOf<Long?>(null) }
+    var showHeaderQuickPicker by remember { mutableStateOf(false) }
+    var insertAboveItemId by remember { mutableStateOf<Long?>(null) }
 
     // Drag-to-reorder state
     var draggingItemId by remember { mutableStateOf<Long?>(null) }
@@ -181,18 +198,51 @@ fun BlockEditorScreen(
     val latestOnDragMove by rememberUpdatedState(onDragMove)
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
 
-    fun commitActiveEditAndClose() {
-        commitActiveEditRef?.invoke()
-        commitActiveEditRef = null
-        editingItemId = null
+    fun dismissQuickPickers() {
+        showHeaderQuickPicker = false
+        insertAboveItemId = null
     }
 
-    // Clear inline editor if its block disappeared (e.g., deleted or undone)
-    LaunchedEffect(items, editingItemId) {
+    fun commitActiveEditAndClose() {
+        val activeItem = editingItem
+        val draft = activeDraftState
+        val wasNew = activeItem != null && activeItem.id == newlyAddedItemId
+        var hasContent = true
+        if (activeItem != null && draft != null) {
+            val blocks = draft.buildResultBlocks()
+            hasContent = blocks.isNotEmpty() &&
+                !EditableItemHelper.isItemContentEmpty(activeItem.copy(blocks = blocks))
+            if (hasContent && blocks != activeItem.blocks) {
+                onSaveBlocks(activeItem.id, activeItem.kind, blocks)
+            }
+        }
+        editingItemId = null
+        newlyAddedItemId = null
+        if (wasNew && !hasContent) {
+            onDiscardEmptyBlock(activeItem.id)
+        }
+    }
+
+    fun insertAndEdit(kind: EditableItemKind, beforeItemId: Long? = null) {
+        commitActiveEditAndClose()
+        dismissQuickPickers()
+        val newId = onInsertEmptyBlock(kind, beforeItemId)
+        if (kind != EditableItemKind.DIVIDER) {
+            newlyAddedItemId = newId
+            editingItemId = newId
+        }
+    }
+
+    // Clear inline editor or inline picker if its block disappeared (e.g., deleted or undone)
+    LaunchedEffect(items, editingItemId, insertAboveItemId) {
         val currentId = editingItemId
         if (currentId != null && items.none { it.id == currentId }) {
-            commitActiveEditRef = null
             editingItemId = null
+            newlyAddedItemId = null
+        }
+        val aboveId = insertAboveItemId
+        if (aboveId != null && items.none { it.id == aboveId }) {
+            insertAboveItemId = null
         }
         if (items.isEmpty() && selectionMode) {
             selectionMode = false
@@ -208,11 +258,14 @@ fun BlockEditorScreen(
         }
     }
 
-    // Intercept back press for inline editing or Select mode before closing the screen
+    // Intercept back press for inline editing, quick-insert bars, or Select mode before closing
     BackHandler(enabled = editingItemId != null) {
         commitActiveEditAndClose()
     }
-    BackHandler(enabled = editingItemId == null && selectionMode) {
+    BackHandler(enabled = editingItemId == null && (showHeaderQuickPicker || insertAboveItemId != null)) {
+        dismissQuickPickers()
+    }
+    BackHandler(enabled = editingItemId == null && !showHeaderQuickPicker && insertAboveItemId == null && selectionMode) {
         selectionMode = false
     }
 
@@ -285,6 +338,7 @@ fun BlockEditorScreen(
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     commitActiveEditAndClose()
+                                    dismissQuickPickers()
                                     showTitleDialog = true
                                 }
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -323,7 +377,10 @@ fun BlockEditorScreen(
                         }
                         Box {
                             IconButton(
-                                onClick = { overflowExpanded = true },
+                                onClick = {
+                                    dismissQuickPickers()
+                                    overflowExpanded = true
+                                },
                                 modifier = Modifier.testTag("editor_more_button"),
                             ) {
                                 Icon(
@@ -471,6 +528,7 @@ fun BlockEditorScreen(
                                 IconButton(
                                     onClick = {
                                         commitActiveEditAndClose()
+                                        dismissQuickPickers()
                                         onUndo()
                                     },
                                     enabled = canUndo,
@@ -486,6 +544,7 @@ fun BlockEditorScreen(
                                 IconButton(
                                     onClick = {
                                         commitActiveEditAndClose()
+                                        dismissQuickPickers()
                                         onRedo()
                                     },
                                     enabled = canRedo,
@@ -509,6 +568,7 @@ fun BlockEditorScreen(
                                     Surface(
                                         onClick = {
                                             commitActiveEditAndClose()
+                                            dismissQuickPickers()
                                             selectionMode = true
                                         },
                                         shape = RoundedCornerShape(9.dp),
@@ -543,12 +603,15 @@ fun BlockEditorScreen(
                                 Surface(
                                     onClick = {
                                         commitActiveEditAndClose()
-                                        insertBeforeItemId = null
-                                        showAddDialog = true
+                                        insertAboveItemId = null
+                                        showHeaderQuickPicker = !showHeaderQuickPicker
                                     },
                                     shape = RoundedCornerShape(9.dp),
-                                    color = cs.primaryContainer,
-                                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                                    color = if (showHeaderQuickPicker) cs.primary else cs.primaryContainer,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (showHeaderQuickPicker) cs.primary else cs.primary.copy(alpha = 0.35f),
+                                    ),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("editor_add_block_button"),
@@ -559,9 +622,13 @@ fun BlockEditorScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Add,
+                                            imageVector = if (showHeaderQuickPicker) {
+                                                Icons.Outlined.Close
+                                            } else {
+                                                Icons.Outlined.Add
+                                            },
                                             contentDescription = stringResource(R.string.cd_add_block),
-                                            tint = cs.onPrimaryContainer,
+                                            tint = if (showHeaderQuickPicker) cs.onPrimary else cs.onPrimaryContainer,
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Text(
@@ -569,10 +636,26 @@ fun BlockEditorScreen(
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
-                                            color = cs.onPrimaryContainer,
+                                            color = if (showHeaderQuickPicker) cs.onPrimary else cs.onPrimaryContainer,
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        // Compact 7-icon quick-insert row right below the + Block button
+                        AnimatedVisibility(
+                            visible = showHeaderQuickPicker,
+                            enter = expandVertically(spring()) + fadeIn(),
+                            exit = shrinkVertically(spring()) + fadeOut(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                                BlockQuickInsertBar(
+                                    onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = null) },
+                                    testTagPrefix = "header_quick_add",
+                                    modifier = Modifier.background(cs.surfaceVariant.copy(alpha = 0.45f)),
+                                )
                             }
                         }
                     }
@@ -649,8 +732,8 @@ fun BlockEditorScreen(
                         )
                         Button(
                             onClick = {
-                                insertBeforeItemId = null
-                                showAddDialog = true
+                                insertAboveItemId = null
+                                showHeaderQuickPicker = true
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
@@ -672,8 +755,7 @@ fun BlockEditorScreen(
                     state = listState,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .imePadding(),
+                        .fillMaxWidth(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -696,6 +778,7 @@ fun BlockEditorScreen(
                                 detectDragGestures(
                                     onDragStart = {
                                         commitActiveEditAndClose()
+                                        dismissQuickPickers()
                                         draggingItemId = item.id
                                         dragOffsetY = 0f
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -781,140 +864,259 @@ fun BlockEditorScreen(
                                 customActions = actions
                             }
 
-                        EditableBlockCard(
-                            item = item,
-                            isDragging = isDragging,
-                            isEditing = isEditing,
-                            selectionMode = selectionMode,
-                            showDragHandle = !selectionMode && !isEditing && items.size > 1,
-                            fixOptions = fixOptions,
-                            dragHandleModifier = dragHandleModifier,
-                            onToggleSelect = { onToggleSelect(item.id) },
-                            onStartEdit = {
-                                if (item.kind != EditableItemKind.DIVIDER && editingItemId != item.id) {
-                                    commitActiveEditAndClose()
-                                    editingItemId = item.id
-                                }
-                            },
-                            onCommitEdit = { updatedBlocks ->
-                                if (updatedBlocks.isNotEmpty() && updatedBlocks != item.blocks) {
-                                    onSaveBlocks(item.id, item.kind, updatedBlocks)
-                                }
-                                commitActiveEditRef = null
-                                editingItemId = null
-                            },
-                            onCancelEdit = {
-                                commitActiveEditRef = null
-                                editingItemId = null
-                            },
-                            registerCommitCallback = { cb ->
-                                if (editingItemId == item.id) {
-                                    commitActiveEditRef = cb
-                                }
-                            },
-                            onAddAbove = {
-                                commitActiveEditAndClose()
-                                insertBeforeItemId = item.id
-                                showAddDialog = true
-                            },
-                            onDuplicate = {
-                                commitActiveEditAndClose()
-                                onDuplicate(item.id)
-                                onShowMessage(duplicatedMsg)
-                            },
-                            onDelete = {
-                                if (editingItemId == item.id) {
-                                    commitActiveEditRef = null
-                                    editingItemId = null
-                                }
-                                onDelete(item.id)
-                            },
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 820.dp)
                                 .zIndex(if (isDragging) 1f else 0f)
-                                .then(if (isDragging) Modifier else Modifier.animateItem())
-                                .graphicsLayer {
-                                    translationY = translation
-                                    if (isDragging) {
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
-                                        shadowElevation = 14f
+                                .then(if (isDragging) Modifier else Modifier.animateItem()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AnimatedVisibility(
+                                visible = !selectionMode && insertAboveItemId == item.id,
+                                enter = expandVertically(spring()) + fadeIn(),
+                                exit = shrinkVertically(spring()) + fadeOut(),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = cs.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.editor_insert_above_label),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = cs.primary,
+                                            )
+                                            IconButton(
+                                                onClick = { insertAboveItemId = null },
+                                                modifier = Modifier.testTag("above_quick_add_close_${item.id}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Close,
+                                                    contentDescription = stringResource(R.string.action_cancel),
+                                                    tint = cs.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                        BlockQuickInsertBar(
+                                            onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = item.id) },
+                                            testTagPrefix = "above_quick_add_${item.id}",
+                                        )
+                                    }
+                                }
+                            }
+
+                            EditableBlockCard(
+                                item = item,
+                                isDragging = isDragging,
+                                isEditing = isEditing,
+                                draftState = if (isEditing) activeDraftState else null,
+                                selectionMode = selectionMode,
+                                showDragHandle = !selectionMode && !isEditing && items.size > 1,
+                                dragHandleModifier = dragHandleModifier,
+                                onToggleSelect = { onToggleSelect(item.id) },
+                                onStartEdit = {
+                                    if (item.kind != EditableItemKind.DIVIDER && editingItemId != item.id) {
+                                        commitActiveEditAndClose()
+                                        dismissQuickPickers()
+                                        editingItemId = item.id
                                     }
                                 },
-                        )
+                                onCommitEdit = { updatedBlocks ->
+                                    val hasContent = updatedBlocks.isNotEmpty() &&
+                                        !EditableItemHelper.isItemContentEmpty(item.copy(blocks = updatedBlocks))
+                                    val wasNew = newlyAddedItemId == item.id
+                                    if (hasContent && updatedBlocks != item.blocks) {
+                                        onSaveBlocks(item.id, item.kind, updatedBlocks)
+                                    }
+                                    editingItemId = null
+                                    newlyAddedItemId = null
+                                    if (wasNew && !hasContent) {
+                                        onDiscardEmptyBlock(item.id)
+                                    }
+                                },
+                                onCancelEdit = {
+                                    val wasNew = newlyAddedItemId == item.id
+                                    editingItemId = null
+                                    newlyAddedItemId = null
+                                    if (wasNew) {
+                                        onDiscardEmptyBlock(item.id)
+                                    }
+                                },
+                                onAddAbove = {
+                                    commitActiveEditAndClose()
+                                    showHeaderQuickPicker = false
+                                    insertAboveItemId = if (insertAboveItemId == item.id) null else item.id
+                                },
+                                onDuplicate = {
+                                    commitActiveEditAndClose()
+                                    dismissQuickPickers()
+                                    onDuplicate(item.id)
+                                    onShowMessage(duplicatedMsg)
+                                },
+                                onDelete = {
+                                    if (editingItemId == item.id) {
+                                        editingItemId = null
+                                        newlyAddedItemId = null
+                                    }
+                                    if (insertAboveItemId == item.id) {
+                                        insertAboveItemId = null
+                                    }
+                                    onDelete(item.id)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        translationY = translation
+                                        if (isDragging) {
+                                            scaleX = 1.02f
+                                            scaleY = 1.02f
+                                            shadowElevation = 14f
+                                        }
+                                    },
+                            )
+                        }
+                    }
+
+                    if (!selectionMode) {
+                        item(key = "tap_to_add_paragraph") {
+                            Surface(
+                                onClick = { insertAndEdit(EditableItemKind.PARAGRAPH) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = cs.surface.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 820.dp)
+                                    .heightIn(min = 52.dp)
+                                    .testTag("editor_tap_add_paragraph"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = null,
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.editor_tap_add_paragraph),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textMuted,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // Sticky bottom CTA bar (tucks away during inline editing for more writing room)
-            AnimatedVisibility(
-                visible = editingItemId == null,
-                enter = expandVertically(spring()) + fadeIn(),
-                exit = shrinkVertically(spring()) + fadeOut(),
+            // Docked bottom bar: compact formatting row above keyboard while editing, Export CTA otherwise
+            Surface(
+                color = colors.headerSurface,
+                tonalElevation = 0.dp,
             ) {
-                Surface(
-                    color = colors.headerSurface,
-                    tonalElevation = 0.dp,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding(),
-                    ) {
-                        HorizontalDivider(color = cs.outline, thickness = 1.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val exportEnabled = if (selectionMode) selectedCount > 0 else items.isNotEmpty()
-                            val exportLabel = if (selectionMode) {
-                                stringResource(R.string.editor_export_selected, selectedCount)
-                            } else {
-                                stringResource(R.string.editor_export_all, items.size)
-                            }
-                            Button(
-                                onClick = {
-                                    commitActiveEditAndClose()
-                                    if (!selectionMode && !allSelected) {
-                                        onSelectAll()
-                                    }
-                                    onOpenExportStudio()
-                                },
-                                enabled = exportEnabled,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = cs.primary,
-                                    contentColor = cs.onPrimary,
-                                    disabledContainerColor = cs.primary.copy(alpha = 0.38f),
-                                    disabledContentColor = cs.onPrimary.copy(alpha = 0.72f),
-                                ),
+                    HorizontalDivider(color = cs.outline, thickness = 1.dp)
+                    AnimatedContent(
+                        targetState = activeDraftState,
+                        contentKey = { it != null },
+                        transitionSpec = {
+                            fadeIn(spring()) togetherWith fadeOut(spring())
+                        },
+                        label = "editor_bottom_bar",
+                    ) { draft ->
+                        if (draft != null) {
+                            BlockFormatToolbarBar(
+                                state = draft,
+                                modifier = Modifier.testTag("editor_bottom_format_bar"),
+                            )
+                        } else {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                                    .heightIn(min = 50.dp)
-                                    .testTag("editor_export_cta"),
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = exportLabel,
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
+                                val exportEnabled = if (selectionMode) selectedCount > 0 else items.isNotEmpty()
+                                val exportLabel = if (selectionMode) {
+                                    stringResource(R.string.editor_export_selected, selectedCount)
+                                } else {
+                                    stringResource(R.string.editor_export_all, items.size)
+                                }
+                                Button(
+                                    onClick = {
+                                        commitActiveEditAndClose()
+                                        dismissQuickPickers()
+                                        if (!selectionMode && !allSelected) {
+                                            onSelectAll()
+                                        }
+                                        onOpenExportStudio()
+                                    },
+                                    enabled = exportEnabled,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = cs.primary,
+                                        contentColor = cs.onPrimary,
+                                        disabledContainerColor = cs.primary.copy(alpha = 0.38f),
+                                        disabledContentColor = cs.onPrimary.copy(alpha = 0.72f),
                                     ),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .widthIn(max = 600.dp)
+                                        .heightIn(min = 50.dp)
+                                        .testTag("editor_export_cta"),
+                                ) {
+                                    Text(
+                                        text = exportLabel,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (activeDraftState?.showSymbolPicker == true) {
+        SymbolPickerSheet(
+            onDismiss = { activeDraftState.showSymbolPicker = false },
+            onInsertSymbol = { symbol ->
+                activeDraftState.insertSymbol(symbol)
+                activeDraftState.showSymbolPicker = false
+            },
+        )
     }
 
     if (showTitleDialog) {
@@ -939,32 +1141,6 @@ fun BlockEditorScreen(
                 onShowMessage(
                     if (chosen.isBlank()) removedFolderMsg else movedFolderFmt.format(chosen)
                 )
-            },
-        )
-    }
-
-    if (showAddDialog) {
-        val targetBeforeId = insertBeforeItemId
-        BlockContentDialog(
-            dialogTitle = stringResource(
-                if (targetBeforeId != null) {
-                    R.string.editor_add_block_above_title
-                } else {
-                    R.string.editor_add_block_title
-                }
-            ),
-            initialKind = EditableItemKind.PARAGRAPH,
-            initialBlocks = emptyList(),
-            fixOptions = fixOptions,
-            allowKindChange = true,
-            onDismiss = {
-                insertBeforeItemId = null
-                showAddDialog = false
-            },
-            onSaveBlocks = { kind, blocks ->
-                onAddBlocks(kind, blocks, targetBeforeId)
-                insertBeforeItemId = null
-                showAddDialog = false
             },
         )
     }
@@ -1050,15 +1226,14 @@ private fun EditableBlockCard(
     item: EditableItem,
     isDragging: Boolean,
     isEditing: Boolean,
+    draftState: BlockEditorDraftState?,
     selectionMode: Boolean,
     showDragHandle: Boolean,
-    fixOptions: FixOptions,
     dragHandleModifier: Modifier,
     onToggleSelect: () -> Unit,
     onStartEdit: () -> Unit,
     onCommitEdit: (List<NoteBlock>) -> Unit,
     onCancelEdit: () -> Unit,
-    registerCommitCallback: ((() -> Unit)?) -> Unit,
     onAddAbove: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
@@ -1088,7 +1263,6 @@ private fun EditableBlockCard(
 
     val badgeBg = when (item.kind) {
         EditableItemKind.HEADING -> cs.primaryContainer
-        EditableItemKind.LIST -> cs.surfaceVariant
         EditableItemKind.TABLE -> cs.primaryContainer.copy(alpha = 0.72f)
         EditableItemKind.EQUATION -> colors.mathBlockBg
         else -> cs.surfaceVariant
@@ -1115,32 +1289,14 @@ private fun EditableBlockCard(
         border = BorderStroke(borderWidth, borderColor),
     ) {
         AnimatedContent(
-            targetState = isEditing,
+            targetState = if (isEditing) draftState else null,
+            contentKey = { it != null },
             transitionSpec = {
                 fadeIn(spring()) togetherWith fadeOut(spring())
             },
             label = "block_inline_edit",
-        ) { editing ->
-            if (editing) {
-                val draftState = rememberBlockEditorDraftState(
-                    key = item.id,
-                    initialKind = item.kind,
-                    initialBlocks = item.blocks,
-                    fixOptions = fixOptions,
-                )
-                val latestOnCommit by rememberUpdatedState(onCommitEdit)
-
-                DisposableEffect(draftState, item.id) {
-                    val commit: () -> Unit = {
-                        val blocks = draftState.buildResultBlocks()
-                        if (blocks.isNotEmpty() && blocks != item.blocks) {
-                            latestOnCommit(blocks)
-                        }
-                    }
-                    registerCommitCallback(commit)
-                    onDispose { registerCommitCallback(null) }
-                }
-
+        ) { activeDraft ->
+            if (activeDraft != null) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Inline editor header: kind badge on left; Cancel & Done on right
                     Row(
@@ -1179,15 +1335,17 @@ private fun EditableBlockCard(
                         }
                         Surface(
                             onClick = {
-                                val blocks = draftState.buildResultBlocks()
-                                if (blocks.isNotEmpty()) {
+                                val blocks = activeDraft.buildResultBlocks()
+                                val hasContent = blocks.isNotEmpty() &&
+                                    !EditableItemHelper.isItemContentEmpty(item.copy(blocks = blocks))
+                                if (hasContent) {
                                     onCommitEdit(blocks)
                                 } else {
                                     onCancelEdit()
                                 }
                             },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (draftState.canSave) cs.primary else cs.primary.copy(alpha = 0.35f),
+                            color = if (activeDraft.canSave) cs.primary else cs.primary.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("block_inline_done_${item.id}"),
@@ -1217,9 +1375,9 @@ private fun EditableBlockCard(
                     HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
 
                     BlockEditorBody(
-                        state = draftState,
+                        state = activeDraft,
                         allowKindChange = false,
-                        showModeHeader = true,
+                        showModeHeader = false,
                         showHintText = false,
                         compactHeights = true,
                         autoFocus = true,
@@ -1314,7 +1472,16 @@ private fun EditableBlockCard(
                                 vertical = if (selectionMode) 8.dp else 6.dp,
                             ),
                     ) {
-                        NotePreview(blocks = item.blocks)
+                        if (EditableItemHelper.isItemContentEmpty(item)) {
+                            Text(
+                                text = stringResource(R.string.editor_empty_block_placeholder),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textMuted,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                            )
+                        } else {
+                            NotePreview(blocks = item.blocks)
+                        }
                     }
 
                     // Bottom action row hidden during Select mode to reduce visual clutter

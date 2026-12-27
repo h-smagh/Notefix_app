@@ -96,7 +96,6 @@
     <string name="editor_add_first_block">Add a block</string>
     <string name="editor_rename_title">Document title</string>
     <string name="editor_title_hint">Enter a title for your export</string>
-    <string name="editor_edit_block_title">Edit block</string>
     <string name="editor_add_block_title">Add block</string>
     <string name="editor_add_block_above_title">Add block above</string>
     <string name="editor_block_hint">Type text, Markdown, or LaTeX…</string>
@@ -256,4 +255,15 @@
     <string name="cd_select_blocks">Select blocks to export</string>
     <string name="cd_done_editing_block">Done editing block</string>
     <string name="cd_cancel_editing_block">Discard block changes</string>
+
+    <string name="block_type_paragraph_title">Paragraph</string>
+    <string name="block_type_heading_title">Heading</string>
+    <string name="block_type_quote_title">Quote</string>
+    <string name="block_type_table_title">Table</string>
+    <string name="block_type_equation_title">Equation</string>
+    <string name="block_type_divider_title">Divider</string>
+    <string name="cd_quick_add_block">Add %1$s block</string>
+    <string name="editor_tap_add_paragraph">Tap to add a paragraph…</string>
+    <string name="editor_empty_block_placeholder">Tap to start writing…</string>
+    <string name="editor_insert_above_label">Insert above</string>
 </resources>

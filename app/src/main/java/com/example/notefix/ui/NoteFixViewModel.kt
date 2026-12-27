@@ -638,12 +638,60 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun addEmptyBlock(kind: EditableItemKind, beforeItemId: Long? = null): Long {
+        val newId = nextItemId()
+        val blocks = EditableItemHelper.createEmptyBlocks(kind)
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            recordUndoSnapshot(current)
+            val newItem = EditableItem(
+                id = newId,
+                kind = kind,
+                blocks = blocks,
+                selected = true,
+            )
+            val updatedList = current.toMutableList()
+            val targetIdx = if (beforeItemId != null) {
+                updatedList.indexOfFirst { it.id == beforeItemId }
+            } else {
+                -1
+            }
+            if (targetIdx >= 0) {
+                updatedList.add(targetIdx, newItem)
+            } else {
+                updatedList.add(newItem)
+            }
+            applyEditorItems(state, updatedList)
+        }
+        return newId
+    }
+
+    fun discardEmptyNewItem(id: Long) {
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            val target = current.firstOrNull { it.id == id } ?: return@update state
+            if (!EditableItemHelper.isItemContentEmpty(target)) return@update state
+            val filtered = current.filterNot { it.id == id }
+            if (undoStack.isNotEmpty() && undoStack.last() == filtered) {
+                undoStack.removeLast()
+            }
+            applyEditorItems(state, filtered)
+        }
+    }
+
     fun updateExportConfig(config: ExportConfig) {
         store.saveExportConfig(config)
         _uiState.update { it.copy(exportConfig = config) }
     }
 
     // ---- Personal Notes Actions ----
+
+    private fun defaultParagraphItem(): EditableItem = EditableItem(
+        id = nextItemId(),
+        kind = EditableItemKind.PARAGRAPH,
+        blocks = EditableItemHelper.createEmptyBlocks(EditableItemKind.PARAGRAPH),
+        selected = true,
+    )
 
     fun openNewPersonalNote(initialFolder: String = "") {
         clearHistory()
@@ -652,7 +700,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 activeNoteDraft = fresh,
                 noteEditorTitle = "",
-                noteEditorItems = emptyList(),
+                noteEditorItems = listOf(defaultParagraphItem()),
                 overlay = AppOverlay.EDITOR,
                 returnToEditorFromStudio = false,
                 exportFromPersonalNote = false,
@@ -670,7 +718,11 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         } else {
             emptyList()
         }
-        val items = EditableItemHelper.groupBlocks(parsedBlocks, ::nextItemId)
+        val items = if (parsedBlocks.isNotEmpty()) {
+            EditableItemHelper.groupBlocks(parsedBlocks, ::nextItemId)
+        } else {
+            listOf(defaultParagraphItem())
+        }
         _uiState.update {
             it.copy(
                 activeNoteDraft = note,

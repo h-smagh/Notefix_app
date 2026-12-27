@@ -24,6 +24,21 @@ enum class RichStyleFlag {
     SUB,
 }
 
+enum class ParagraphListKind {
+    NONE,
+    BULLETED,
+    NUMBERED,
+}
+
+internal val BULLET_LINE_REGEX = Regex("^([ \\t]*)([•◦▪\\-*]) (.*)$")
+internal val NUMBERED_LINE_REGEX = Regex("^([ \\t]*)(\\d+)([.)]) (.*)$")
+
+internal fun bulletMarkerForDepth(depth: Int): String = when (depth.coerceIn(0, 2)) {
+    0 -> "•"
+    1 -> "◦"
+    else -> "▪"
+}
+
 data class CharStyle(
     val bold: Boolean = false,
     val italic: Boolean = false,
@@ -73,7 +88,23 @@ data class RichTextState(
         }
     }
 
-    fun onValueChange(newValue: TextFieldValue): RichTextState {
+    fun activeListKind(): ParagraphListKind {
+        val text = fieldValue.text
+        val range = selectedLineRanges(text, fieldValue.selection)
+        if (range.isEmpty()) return ParagraphListKind.NONE
+        val lines = range.map { text.substring(it.first, it.second) }
+        val targets = if (lines.size > 1) lines.filter { it.isNotBlank() }.ifEmpty { lines } else lines
+        return when {
+            targets.all { BULLET_LINE_REGEX.matches(it) } -> ParagraphListKind.BULLETED
+            targets.all { NUMBERED_LINE_REGEX.matches(it) } -> ParagraphListKind.NUMBERED
+            else -> ParagraphListKind.NONE
+        }
+    }
+
+    fun onValueChange(
+        newValue: TextFieldValue,
+        autoContinueLists: Boolean = false,
+    ): RichTextState {
         val oldText = fieldValue.text
         val newText = newValue.text
 
@@ -114,6 +145,78 @@ data class RichTextState(
         val insertedCount = newLen - prefix - suffix
         val removedEnd = oldLen - suffix
 
+        // Handle Enter auto-continuation / list exit on bulleted & numbered lines
+        if (autoContinueLists &&
+            insertedCount == 1 &&
+            removedEnd == prefix &&
+            newText[prefix] == '\n' &&
+            newValue.selection.collapsed
+        ) {
+            val lineStart = if (prefix == 0) 0 else oldText.lastIndexOf('\n', prefix - 1) + 1
+            val prevLine = oldText.substring(lineStart, prefix)
+            val bulletMatch = BULLET_LINE_REGEX.matchEntire(prevLine)
+            val numberMatch = if (bulletMatch == null) NUMBERED_LINE_REGEX.matchEntire(prevLine) else null
+
+            if (bulletMatch != null) {
+                val indent = bulletMatch.groupValues[1]
+                val marker = bulletMatch.groupValues[2]
+                val body = bulletMatch.groupValues[3]
+                if (body.isBlank()) {
+                    // Exit empty bullet item cleanly
+                    val updatedText = oldText.substring(0, lineStart) + oldText.substring(removedEnd)
+                    val updatedStyles = ArrayList<CharStyle>(updatedText.length)
+                    for (i in 0 until lineStart) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    for (i in removedEnd until oldLen) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    return RichTextState(
+                        fieldValue = TextFieldValue(updatedText, TextRange(lineStart)),
+                        styles = updatedStyles,
+                        activeStyle = CharStyle(),
+                    )
+                } else {
+                    val continuation = "$indent$marker "
+                    val updatedText = newText.substring(0, prefix + 1) + continuation + newText.substring(prefix + 1)
+                    val updatedStyles = ArrayList<CharStyle>(updatedText.length)
+                    for (i in 0 until prefix) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    repeat(1 + continuation.length) { updatedStyles.add(CharStyle()) }
+                    for (i in removedEnd until oldLen) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    return RichTextState(
+                        fieldValue = TextFieldValue(updatedText, TextRange(prefix + 1 + continuation.length)),
+                        styles = updatedStyles,
+                        activeStyle = CharStyle(),
+                    )
+                }
+            } else if (numberMatch != null) {
+                val indent = numberMatch.groupValues[1]
+                val num = numberMatch.groupValues[2].toIntOrNull() ?: 1
+                val delim = numberMatch.groupValues[3]
+                val body = numberMatch.groupValues[4]
+                if (body.isBlank()) {
+                    // Exit empty numbered item cleanly
+                    val updatedText = oldText.substring(0, lineStart) + oldText.substring(removedEnd)
+                    val updatedStyles = ArrayList<CharStyle>(updatedText.length)
+                    for (i in 0 until lineStart) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    for (i in removedEnd until oldLen) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    return RichTextState(
+                        fieldValue = TextFieldValue(updatedText, TextRange(lineStart)),
+                        styles = updatedStyles,
+                        activeStyle = CharStyle(),
+                    )
+                } else {
+                    val continuation = "$indent${num + 1}$delim "
+                    val updatedText = newText.substring(0, prefix + 1) + continuation + newText.substring(prefix + 1)
+                    val updatedStyles = ArrayList<CharStyle>(updatedText.length)
+                    for (i in 0 until prefix) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    repeat(1 + continuation.length) { updatedStyles.add(CharStyle()) }
+                    for (i in removedEnd until oldLen) updatedStyles.add(styles.getOrElse(i) { CharStyle() })
+                    return RichTextState(
+                        fieldValue = TextFieldValue(updatedText, TextRange(prefix + 1 + continuation.length)),
+                        styles = updatedStyles,
+                        activeStyle = CharStyle(),
+                    )
+                }
+            }
+        }
+
         val updatedStyles = ArrayList<CharStyle>(newLen)
         for (i in 0 until prefix) {
             updatedStyles.add(styles.getOrElse(i) { CharStyle() })
@@ -131,6 +234,289 @@ data class RichTextState(
         return copy(
             fieldValue = newValue,
             styles = updatedStyles,
+        )
+    }
+
+    fun toggleListPrefix(ordered: Boolean): RichTextState {
+        val text = fieldValue.text
+        val ranges = selectedLineRanges(text, fieldValue.selection)
+        if (ranges.isEmpty()) return this
+
+        val lines = ranges.map { text.substring(it.first, it.second) }
+        val nonBlankMask = lines.map { it.isNotBlank() }
+        val targetIndices = if (ranges.size > 1 && nonBlankMask.any { it }) {
+            ranges.indices.filter { nonBlankMask[it] }
+        } else {
+            ranges.indices.toList()
+        }
+
+        val targetKind = if (ordered) ParagraphListKind.NUMBERED else ParagraphListKind.BULLETED
+        val turnOff = targetIndices.all { idx ->
+            val line = lines[idx]
+            if (targetKind == ParagraphListKind.BULLETED) {
+                BULLET_LINE_REGEX.matches(line)
+            } else {
+                NUMBERED_LINE_REGEX.matches(line)
+            }
+        }
+
+        // Determine starting number if continuing right after an existing numbered line
+        var nextNum = 1
+        if (ordered && !turnOff) {
+            val firstStart = ranges.first().first
+            if (firstStart > 0 && text[firstStart - 1] == '\n') {
+                val prevEnd = firstStart - 1
+                val prevStart = if (prevEnd == 0) 0 else text.lastIndexOf('\n', prevEnd - 1) + 1
+                val prevLine = text.substring(prevStart, prevEnd)
+                val prevMatch = NUMBERED_LINE_REGEX.matchEntire(prevLine)
+                if (prevMatch != null) {
+                    nextNum = (prevMatch.groupValues[2].toIntOrNull() ?: 0) + 1
+                }
+            }
+        }
+
+        val newTextBuilder = StringBuilder()
+        val newStyles = ArrayList<CharStyle>(text.length + 16)
+        var cursor = 0
+        var selStart = minOf(fieldValue.selection.start, fieldValue.selection.end).coerceIn(0, text.length)
+        var selEnd = maxOf(fieldValue.selection.start, fieldValue.selection.end).coerceIn(selStart, text.length)
+        var deltaForStart = 0
+        var deltaForEnd = 0
+
+        val targetSet = targetIndices.toSet()
+        for (i in ranges.indices) {
+            val (lStart, lEnd) = ranges[i]
+            if (lStart > cursor) {
+                newTextBuilder.append(text, cursor, lStart)
+                for (k in cursor until lStart) newStyles.add(styles.getOrElse(k) { CharStyle() })
+            }
+            val line = lines[i]
+            if (i in targetSet) {
+                val bulletMatch = BULLET_LINE_REGEX.matchEntire(line)
+                val numberMatch = if (bulletMatch == null) NUMBERED_LINE_REGEX.matchEntire(line) else null
+                val indent = bulletMatch?.groupValues?.get(1) ?: numberMatch?.groupValues?.get(1) ?: ""
+                val oldPrefixLen = when {
+                    bulletMatch != null -> indent.length + bulletMatch.groupValues[2].length + 1
+                    numberMatch != null -> indent.length + numberMatch.groupValues[2].length + numberMatch.groupValues[3].length + 1
+                    else -> 0
+                }
+                val newPrefix = if (turnOff) {
+                    indent
+                } else if (ordered) {
+                    val p = "$indent$nextNum. "
+                    nextNum++
+                    p
+                } else {
+                    "$indent• "
+                }
+
+                newTextBuilder.append(newPrefix)
+                repeat(newPrefix.length) { newStyles.add(CharStyle()) }
+                val bodyStart = lStart + oldPrefixLen
+                newTextBuilder.append(text, bodyStart, lEnd)
+                for (k in bodyStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+
+                val lineDelta = newPrefix.length - oldPrefixLen
+                if (selStart >= lStart + oldPrefixLen) {
+                    deltaForStart += lineDelta
+                } else if (selStart >= lStart) {
+                    deltaForStart += (newPrefix.length - (selStart - lStart))
+                }
+                if (selEnd >= lStart + oldPrefixLen) {
+                    deltaForEnd += lineDelta
+                } else if (selEnd >= lStart) {
+                    deltaForEnd += (newPrefix.length - (selEnd - lStart))
+                }
+            } else {
+                newTextBuilder.append(line)
+                for (k in lStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+            }
+            cursor = lEnd
+        }
+
+        if (cursor < text.length) {
+            newTextBuilder.append(text, cursor, text.length)
+            for (k in cursor until text.length) newStyles.add(styles.getOrElse(k) { CharStyle() })
+        }
+
+        val updatedText = newTextBuilder.toString()
+        val updatedStart = (selStart + deltaForStart).coerceIn(0, updatedText.length)
+        val updatedEnd = (selEnd + deltaForEnd).coerceIn(updatedStart, updatedText.length)
+        return RichTextState(
+            fieldValue = TextFieldValue(updatedText, TextRange(updatedStart, updatedEnd)),
+            styles = newStyles,
+            activeStyle = activeStyle,
+        )
+    }
+
+    fun canIndentList(): Boolean {
+        val text = fieldValue.text
+        return selectedLineRanges(text, fieldValue.selection).any { (s, e) ->
+            val line = text.substring(s, e)
+            val m = BULLET_LINE_REGEX.matchEntire(line) ?: NUMBERED_LINE_REGEX.matchEntire(line)
+            if (m == null) {
+                false
+            } else {
+                val depth = (m.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                depth < 2
+            }
+        }
+    }
+
+    fun canOutdentList(): Boolean {
+        val text = fieldValue.text
+        return selectedLineRanges(text, fieldValue.selection).any { (s, e) ->
+            val line = text.substring(s, e)
+            val m = BULLET_LINE_REGEX.matchEntire(line) ?: NUMBERED_LINE_REGEX.matchEntire(line)
+            if (m == null) {
+                false
+            } else {
+                val depth = (m.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                depth > 0
+            }
+        }
+    }
+
+    fun indentListLines(increase: Boolean): RichTextState {
+        val text = fieldValue.text
+        val ranges = selectedLineRanges(text, fieldValue.selection)
+        if (ranges.isEmpty()) return this
+
+        // Build full list of all lines before first selected line to find numbered siblings at target depth
+        val allRanges = selectedLineRanges(text, TextRange(0, text.length))
+        val newTextBuilder = StringBuilder()
+        val newStyles = ArrayList<CharStyle>(text.length + 12)
+        var cursor = 0
+        val selStart = minOf(fieldValue.selection.start, fieldValue.selection.end).coerceIn(0, text.length)
+        val selEnd = maxOf(fieldValue.selection.start, fieldValue.selection.end).coerceIn(selStart, text.length)
+        var deltaForStart = 0
+        var deltaForEnd = 0
+        var changed = false
+
+        val selectedSet = ranges.toSet()
+        // Track updated line strings so multi-line selection indenting/outdenting chains numbering cleanly
+        val resolvedLines = ArrayList<String>(allRanges.size)
+
+        for (idx in allRanges.indices) {
+            val (lStart, lEnd) = allRanges[idx]
+            val line = text.substring(lStart, lEnd)
+            if (Pair(lStart, lEnd) !in selectedSet) {
+                resolvedLines.add(line)
+                continue
+            }
+
+            if (lStart > cursor) {
+                newTextBuilder.append(text, cursor, lStart)
+                for (k in cursor until lStart) newStyles.add(styles.getOrElse(k) { CharStyle() })
+            }
+
+            val bulletMatch = BULLET_LINE_REGEX.matchEntire(line)
+            val numberMatch = if (bulletMatch == null) NUMBERED_LINE_REGEX.matchEntire(line) else null
+
+            if (bulletMatch != null) {
+                val oldIndent = bulletMatch.groupValues[1]
+                val oldDepth = (oldIndent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                val newDepth = if (increase) (oldDepth + 1).coerceAtMost(2) else (oldDepth - 1).coerceAtLeast(0)
+                if (newDepth != oldDepth) {
+                    changed = true
+                    val oldPrefixLen = oldIndent.length + bulletMatch.groupValues[2].length + 1
+                    val newPrefix = "${"  ".repeat(newDepth)}${bulletMarkerForDepth(newDepth)} "
+                    newTextBuilder.append(newPrefix)
+                    repeat(newPrefix.length) { newStyles.add(CharStyle()) }
+                    val bodyStart = lStart + oldPrefixLen
+                    newTextBuilder.append(text, bodyStart, lEnd)
+                    for (k in bodyStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+
+                    val lineDelta = newPrefix.length - oldPrefixLen
+                    if (selStart >= bodyStart) {
+                        deltaForStart += lineDelta
+                    } else if (selStart >= lStart) {
+                        deltaForStart += (newPrefix.length - (selStart - lStart))
+                    }
+                    if (selEnd >= bodyStart) {
+                        deltaForEnd += lineDelta
+                    } else if (selEnd >= lStart) {
+                        deltaForEnd += (newPrefix.length - (selEnd - lStart))
+                    }
+                    resolvedLines.add(newPrefix + text.substring(bodyStart, lEnd))
+                } else {
+                    newTextBuilder.append(line)
+                    for (k in lStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+                    resolvedLines.add(line)
+                }
+            } else if (numberMatch != null) {
+                val oldIndent = numberMatch.groupValues[1]
+                val oldDepth = (oldIndent.replace("\t", "  ").length / 2).coerceIn(0, 2)
+                val newDepth = if (increase) (oldDepth + 1).coerceAtMost(2) else (oldDepth - 1).coerceAtLeast(0)
+                if (newDepth != oldDepth) {
+                    changed = true
+                    val oldPrefixLen = oldIndent.length + numberMatch.groupValues[2].length + numberMatch.groupValues[3].length + 1
+                    val delim = numberMatch.groupValues[3]
+                    var newNum = 1
+                    for (p in (resolvedLines.size - 1) downTo 0) {
+                        val prevLine = resolvedLines[p]
+                        val pm = NUMBERED_LINE_REGEX.matchEntire(prevLine)
+                        val bm = if (pm == null) BULLET_LINE_REGEX.matchEntire(prevLine) else null
+                        if (pm != null) {
+                            val pd = (pm.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                            if (pd == newDepth) {
+                                newNum = (pm.groupValues[2].toIntOrNull() ?: 0) + 1
+                                break
+                            } else if (pd < newDepth) {
+                                break
+                            }
+                        } else if (bm != null) {
+                            val pd = (bm.groupValues[1].replace("\t", "  ").length / 2).coerceIn(0, 2)
+                            if (pd < newDepth) break
+                        } else {
+                            break
+                        }
+                    }
+                    val newPrefix = "${"  ".repeat(newDepth)}$newNum$delim "
+                    newTextBuilder.append(newPrefix)
+                    repeat(newPrefix.length) { newStyles.add(CharStyle()) }
+                    val bodyStart = lStart + oldPrefixLen
+                    newTextBuilder.append(text, bodyStart, lEnd)
+                    for (k in bodyStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+
+                    val lineDelta = newPrefix.length - oldPrefixLen
+                    if (selStart >= bodyStart) {
+                        deltaForStart += lineDelta
+                    } else if (selStart >= lStart) {
+                        deltaForStart += (newPrefix.length - (selStart - lStart))
+                    }
+                    if (selEnd >= bodyStart) {
+                        deltaForEnd += lineDelta
+                    } else if (selEnd >= lStart) {
+                        deltaForEnd += (newPrefix.length - (selEnd - lStart))
+                    }
+                    resolvedLines.add(newPrefix + text.substring(bodyStart, lEnd))
+                } else {
+                    newTextBuilder.append(line)
+                    for (k in lStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+                    resolvedLines.add(line)
+                }
+            } else {
+                newTextBuilder.append(line)
+                for (k in lStart until lEnd) newStyles.add(styles.getOrElse(k) { CharStyle() })
+                resolvedLines.add(line)
+            }
+            cursor = lEnd
+        }
+
+        if (!changed) return this
+        if (cursor < text.length) {
+            newTextBuilder.append(text, cursor, text.length)
+            for (k in cursor until text.length) newStyles.add(styles.getOrElse(k) { CharStyle() })
+        }
+
+        val updatedText = newTextBuilder.toString()
+        val updatedStart = (selStart + deltaForStart).coerceIn(0, updatedText.length)
+        val updatedEnd = (selEnd + deltaForEnd).coerceIn(updatedStart, updatedText.length)
+        return RichTextState(
+            fieldValue = TextFieldValue(updatedText, TextRange(updatedStart, updatedEnd)),
+            styles = newStyles,
+            activeStyle = activeStyle,
         )
     }
 
@@ -176,6 +562,63 @@ data class RichTextState(
         val needsNewline = cursor > 0 && text[cursor - 1] != '\n'
         val insertion = if (needsNewline) "\n$prefix" else prefix
         return insertText(insertion)
+    }
+
+    fun spansFromRange(start: Int, end: Int): List<InlineSpan> {
+        val raw = fieldValue.text
+        val safeStart = start.coerceIn(0, raw.length)
+        val safeEnd = end.coerceIn(safeStart, raw.length)
+        if (safeStart == safeEnd) return emptyList()
+        val result = mutableListOf<InlineSpan>()
+        var runStart = safeStart
+        var runStyle = styles.getOrElse(safeStart) { CharStyle() }
+        for (i in (safeStart + 1) until safeEnd) {
+            val s = styles.getOrElse(i) { CharStyle() }
+            if (s != runStyle) {
+                result.add(
+                    InlineSpan(
+                        text = raw.substring(runStart, i),
+                        bold = runStyle.bold,
+                        italic = runStyle.italic,
+                        code = runStyle.code,
+                        sup = runStyle.sup,
+                        sub = runStyle.sub,
+                    )
+                )
+                runStart = i
+                runStyle = s
+            }
+        }
+        result.add(
+            InlineSpan(
+                text = raw.substring(runStart, safeEnd),
+                bold = runStyle.bold,
+                italic = runStyle.italic,
+                code = runStyle.code,
+                sup = runStyle.sup,
+                sub = runStyle.sub,
+            )
+        )
+        return result
+    }
+
+    private fun selectedLineRanges(text: String, selection: TextRange): List<Pair<Int, Int>> {
+        val len = text.length
+        val start = minOf(selection.start, selection.end).coerceIn(0, len)
+        val rawEnd = maxOf(selection.start, selection.end).coerceIn(start, len)
+        val effectiveEnd = if (rawEnd > start && rawEnd <= len && text[rawEnd - 1] == '\n') rawEnd - 1 else rawEnd
+
+        val firstLineStart = if (start == 0) 0 else text.lastIndexOf('\n', start - 1) + 1
+        val ranges = mutableListOf<Pair<Int, Int>>()
+        var lineStart = firstLineStart
+        while (lineStart <= len) {
+            val nl = text.indexOf('\n', lineStart)
+            val lineEnd = if (nl == -1) len else nl
+            ranges.add(lineStart to lineEnd)
+            if (nl == -1 || lineEnd >= effectiveEnd) break
+            lineStart = nl + 1
+        }
+        return ranges
     }
 
     fun toSpans(): List<InlineSpan> {
