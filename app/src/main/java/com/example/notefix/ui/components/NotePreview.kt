@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -247,73 +248,95 @@ private fun PreviewTable(block: NoteBlock.Table) {
     }
 
     val shape = RoundedCornerShape(10.dp)
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, cs.outline, shape)
-            .background(cs.surface)
-            .horizontalScroll(rememberScrollState()),
+            .background(cs.surface),
     ) {
-        Column(modifier = Modifier.width(IntrinsicSize.Max)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.headerSurface),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                for (c in 0 until columnCount) {
-                    val spans = block.headers.getOrNull(c).orEmpty()
-                    val annotated = remember(spans, cs.onSurface, colors.codeBg) {
-                        buildSpannedText(spans, cs.onSurface, colors.codeBg)
-                    }
-                    Text(
-                        text = annotated,
-                        modifier = Modifier
-                            .width(colWidths[c])
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        style = TextStyle(
-                            fontFamily = PlusJakartaSansFamily,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface,
-                        ),
-                    )
-                }
-            }
-            HorizontalDivider(color = cs.outline, thickness = 1.dp)
+        val totalNatural = remember(colWidths) { colWidths.fold(0.dp) { acc, w -> acc + w } }
+        val fitsInContainer = totalNatural <= maxWidth
 
-            block.rows.forEachIndexed { rIndex, row ->
-                val zebraBg = if (rIndex % 2 == 1) colors.mathBlockBg.copy(alpha = 0.35f) else Color.Transparent
+        Box(
+            modifier = if (fitsInContainer) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            },
+        ) {
+            Column(
+                modifier = if (fitsInContainer) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier.width(IntrinsicSize.Max)
+                },
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(zebraBg),
-                    verticalAlignment = Alignment.Top,
+                        .background(colors.headerSurface),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
                     for (c in 0 until columnCount) {
-                        val spans = row.getOrNull(c).orEmpty()
+                        val spans = block.headers.getOrNull(c).orEmpty()
                         val annotated = remember(spans, cs.onSurface, colors.codeBg) {
                             buildSpannedText(spans, cs.onSurface, colors.codeBg)
                         }
                         Text(
                             text = annotated,
-                            modifier = Modifier
-                                .width(colWidths[c])
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = (if (fitsInContainer) {
+                                Modifier.weight(colWidths[c].value.coerceAtLeast(1f))
+                            } else {
+                                Modifier.width(colWidths[c])
+                            }).padding(horizontal = 12.dp, vertical = 10.dp),
                             style = TextStyle(
                                 fontFamily = PlusJakartaSansFamily,
-                                fontSize = 13.sp,
-                                lineHeight = 18.5.sp,
-                                color = colors.textBody,
-                                fontFeatureSettings = "tnum",
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
                             ),
                         )
                     }
                 }
-                if (rIndex < block.rows.lastIndex) {
-                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                HorizontalDivider(color = cs.outline, thickness = 1.dp)
+
+                block.rows.forEachIndexed { rIndex, row ->
+                    val zebraBg = if (rIndex % 2 == 1) colors.mathBlockBg.copy(alpha = 0.35f) else Color.Transparent
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(zebraBg),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        for (c in 0 until columnCount) {
+                            val spans = row.getOrNull(c).orEmpty()
+                            val annotated = remember(spans, cs.onSurface, colors.codeBg) {
+                                buildSpannedText(spans, cs.onSurface, colors.codeBg)
+                            }
+                            Text(
+                                text = annotated,
+                                modifier = (if (fitsInContainer) {
+                                    Modifier.weight(colWidths[c].value.coerceAtLeast(1f))
+                                } else {
+                                    Modifier.width(colWidths[c])
+                                }).padding(horizontal = 12.dp, vertical = 9.dp),
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaSansFamily,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.5.sp,
+                                    color = colors.textBody,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                            )
+                        }
+                    }
+                    if (rIndex < block.rows.lastIndex) {
+                        HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                    }
                 }
             }
         }

@@ -87,7 +87,7 @@ private val QUICK_BLOCK_ICONS = listOf(
     ),
     QuickBlockIcon(
         kind = EditableItemKind.EQUATION,
-        glyph = "Ω",
+        glyph = "±",
         glyphFamily = SourceSerifMathFamily,
         titleRes = R.string.block_type_equation_title,
     ),

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -538,7 +539,7 @@ internal fun VisualTableRichEditor(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
-    val colWidth = 152.dp
+    val minColWidth = 152.dp
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
@@ -547,152 +548,168 @@ internal fun VisualTableRichEditor(
             border = BorderStroke(1.dp, cs.outline),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                // Header row
-                Row(
-                    modifier = Modifier
-                        .height(IntrinsicSize.Min)
-                        .background(cs.surfaceVariant),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    headers.forEachIndexed { colIdx, cellState ->
-                        val ref = RichTableCellRef(isHeader = true, rowIndex = 0, colIndex = colIdx)
-                        val isFocused = focusedCell == ref
-                        Box(
-                            modifier = Modifier
-                                .width(colWidth)
-                                .fillMaxHeight()
-                                .background(
-                                    if (isFocused) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent
-                                ),
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 2.dp, top = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.block_table_col_hint, colIdx + 1),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 10.5.sp,
-                                        ),
-                                        color = colors.textMuted,
-                                    )
-                                    if (headers.size > 1) {
-                                        IconButton(
-                                            onClick = { onRemoveColumn(colIdx) },
-                                            modifier = Modifier.testTag("table_remove_col_$colIdx"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Close,
-                                                contentDescription = stringResource(R.string.block_table_cd_remove_col),
-                                                tint = colors.textMuted,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                    } else {
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-                                }
-                                RichTextField(
-                                    state = cellState,
-                                    onStateChange = { headers[colIdx] = it },
-                                    placeholder = stringResource(R.string.block_table_col_hint, colIdx + 1),
-                                    textStyle = TextStyle(
-                                        fontFamily = PlusJakartaSansFamily,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = cs.onSurface,
-                                    ),
-                                    defaultBold = true,
-                                    onFocus = { onFocusCell(ref) },
-                                    testTag = "table_header_$colIdx",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                                )
-                            }
-                        }
-                        if (colIdx < headers.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .fillMaxHeight()
-                                    .background(cs.outline),
-                            )
-                        }
-                    }
-                    if (rows.size > 1) {
-                        Spacer(modifier = Modifier.width(48.dp))
-                    }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val deleteColWidth = if (rows.size > 1) 48.dp else 0.dp
+                val dividersWidth = (headers.size - 1).coerceAtLeast(0).dp
+                val minRequiredWidth = minColWidth * headers.size + deleteColWidth + dividersWidth
+                val fitsInContainer = minRequiredWidth <= maxWidth
+                val rowWidthModifier = if (fitsInContainer) {
+                    Modifier.width(maxWidth)
+                } else {
+                    Modifier
                 }
 
-                // Body rows
-                rows.forEachIndexed { rowIdx, row ->
-                    HorizontalDivider(color = cs.outline, thickness = 1.dp)
+                Column(
+                    modifier = if (fitsInContainer) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    },
+                ) {
+                    // Header row
                     Row(
-                        modifier = Modifier
+                        modifier = rowWidthModifier
                             .height(IntrinsicSize.Min)
-                            .background(cs.surface),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .background(cs.surfaceVariant),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        row.forEachIndexed { colIdx, cellState ->
-                            val ref = RichTableCellRef(isHeader = false, rowIndex = rowIdx, colIndex = colIdx)
+                        headers.forEachIndexed { colIdx, cellState ->
+                            val ref = RichTableCellRef(isHeader = true, rowIndex = 0, colIndex = colIdx)
                             val isFocused = focusedCell == ref
                             Box(
-                                modifier = Modifier
-                                    .width(colWidth)
+                                modifier = (if (fitsInContainer) Modifier.weight(1f) else Modifier.width(minColWidth))
                                     .fillMaxHeight()
-                                    .heightIn(min = 56.dp)
                                     .background(
-                                        if (isFocused) cs.primaryContainer.copy(alpha = 0.35f) else Color.Transparent
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                            ) {
-                                RichTextField(
-                                    state = cellState,
-                                    onStateChange = { row[colIdx] = it },
-                                    placeholder = stringResource(R.string.block_table_cell_hint),
-                                    textStyle = TextStyle(
-                                        fontFamily = PlusJakartaSansFamily,
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp,
-                                        color = cs.onSurface,
+                                        if (isFocused) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent
                                     ),
-                                    onFocus = { onFocusCell(ref) },
-                                    testTag = "table_cell_${rowIdx}_$colIdx",
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, end = 2.dp, top = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.block_table_col_hint, colIdx + 1),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.5.sp,
+                                            ),
+                                            color = colors.textMuted,
+                                        )
+                                        if (headers.size > 1) {
+                                            IconButton(
+                                                onClick = { onRemoveColumn(colIdx) },
+                                                modifier = Modifier.testTag("table_remove_col_$colIdx"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Close,
+                                                    contentDescription = stringResource(R.string.block_table_cd_remove_col),
+                                                    tint = colors.textMuted,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(modifier = Modifier.height(24.dp))
+                                        }
+                                    }
+                                    RichTextField(
+                                        state = cellState,
+                                        onStateChange = { headers[colIdx] = it },
+                                        placeholder = stringResource(R.string.block_table_col_hint, colIdx + 1),
+                                        textStyle = TextStyle(
+                                            fontFamily = PlusJakartaSansFamily,
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = cs.onSurface,
+                                        ),
+                                        defaultBold = true,
+                                        onFocus = { onFocusCell(ref) },
+                                        testTag = "table_header_$colIdx",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                    )
+                                }
                             }
-                            if (colIdx < row.lastIndex) {
+                            if (colIdx < headers.lastIndex) {
                                 Box(
                                     modifier = Modifier
                                         .width(1.dp)
                                         .fillMaxHeight()
-                                        .background(colors.borderSubtle),
+                                        .background(cs.outline),
                                 )
                             }
                         }
                         if (rows.size > 1) {
-                            IconButton(
-                                onClick = { onRemoveRow(rowIdx) },
-                                modifier = Modifier.testTag("table_remove_row_$rowIdx"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.block_table_cd_remove_row),
-                                    tint = colors.textMuted,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                            Spacer(modifier = Modifier.width(48.dp))
+                        }
+                    }
+
+                    // Body rows
+                    rows.forEachIndexed { rowIdx, row ->
+                        HorizontalDivider(color = cs.outline, thickness = 1.dp)
+                        Row(
+                            modifier = rowWidthModifier
+                                .height(IntrinsicSize.Min)
+                                .background(cs.surface),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            row.forEachIndexed { colIdx, cellState ->
+                                val ref = RichTableCellRef(isHeader = false, rowIndex = rowIdx, colIndex = colIdx)
+                                val isFocused = focusedCell == ref
+                                Box(
+                                    modifier = (if (fitsInContainer) Modifier.weight(1f) else Modifier.width(minColWidth))
+                                        .fillMaxHeight()
+                                        .heightIn(min = 56.dp)
+                                        .background(
+                                            if (isFocused) cs.primaryContainer.copy(alpha = 0.35f) else Color.Transparent
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                ) {
+                                    RichTextField(
+                                        state = cellState,
+                                        onStateChange = { row[colIdx] = it },
+                                        placeholder = stringResource(R.string.block_table_cell_hint),
+                                        textStyle = TextStyle(
+                                            fontFamily = PlusJakartaSansFamily,
+                                            fontSize = 13.sp,
+                                            lineHeight = 19.sp,
+                                            color = cs.onSurface,
+                                        ),
+                                        onFocus = { onFocusCell(ref) },
+                                        testTag = "table_cell_${rowIdx}_$colIdx",
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (colIdx < row.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .fillMaxHeight()
+                                            .background(colors.borderSubtle),
+                                    )
+                                }
+                            }
+                            if (rows.size > 1) {
+                                IconButton(
+                                    onClick = { onRemoveRow(rowIdx) },
+                                    modifier = Modifier
+                                        .width(48.dp)
+                                        .testTag("table_remove_row_$rowIdx"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.block_table_cd_remove_row),
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
