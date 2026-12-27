@@ -3,7 +3,9 @@ package com.example.notefix.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,7 +90,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -127,6 +134,7 @@ import com.example.notefix.ui.components.NotePreview
 import com.example.notefix.ui.components.SymbolPickerSheet
 import com.example.notefix.ui.components.rememberBlockEditorDraftState
 import com.example.notefix.ui.theme.LocalNoteFixColors
+import com.example.notefix.ui.theme.SourceSerifMathFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -827,11 +835,26 @@ fun BlockEditorScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (draggingNewKind != null && dropTargetIndex == 0) {
-                            DropInsertionLine(
+                        val emptyGhostKind = draggingNewKind
+                        AnimatedVisibility(
+                            visible = emptyGhostKind != null && dropTargetIndex == 0,
+                            enter = expandVertically(
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                            ) + fadeIn(tween(120)),
+                            exit = shrinkVertically(
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium),
+                            ) + fadeOut(tween(90)),
+                        ) {
+                            GhostBlockSlot(
+                                kind = emptyGhostKind ?: EditableItemKind.PARAGRAPH,
                                 modifier = Modifier
                                     .widthIn(max = 420.dp)
-                                    .testTag("editor_drop_line_empty"),
+                                    .testTag("editor_ghost_slot_empty"),
                             )
                         }
                         Icon(
@@ -983,8 +1006,9 @@ fun BlockEditorScreen(
                                 customActions = actions
                             }
 
-                        val showDropBefore = draggingNewKind != null && dropTargetIndex == index
-                        val showDropAfterLast = draggingNewKind != null &&
+                        val activeGhostKind = draggingNewKind
+                        val showDropBefore = activeGhostKind != null && dropTargetIndex == index
+                        val showDropAfterLast = activeGhostKind != null &&
                             index == items.lastIndex &&
                             dropTargetIndex == items.size
 
@@ -995,12 +1019,29 @@ fun BlockEditorScreen(
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .then(if (isDragging) Modifier else Modifier.animateItem()),
                         ) {
-                            if (showDropBefore) {
-                                DropInsertionLine(
-                                    modifier = Modifier
-                                        .padding(bottom = 10.dp)
-                                        .testTag("editor_drop_line_$index"),
-                                )
+                            if (activeGhostKind != null) {
+                                AnimatedVisibility(
+                                    visible = showDropBefore,
+                                    enter = expandVertically(
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ) + fadeIn(tween(120)),
+                                    exit = shrinkVertically(
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                    ) + fadeOut(tween(90)),
+                                ) {
+                                    GhostBlockSlot(
+                                        kind = activeGhostKind,
+                                        modifier = Modifier
+                                            .padding(bottom = 12.dp)
+                                            .testTag("editor_ghost_slot_$index"),
+                                    )
+                                }
                             }
 
                             EditableBlockCard(
@@ -1065,12 +1106,29 @@ fun BlockEditorScreen(
                                     },
                             )
 
-                            if (showDropAfterLast) {
-                                DropInsertionLine(
-                                    modifier = Modifier
-                                        .padding(top = 10.dp)
-                                        .testTag("editor_drop_line_${items.size}"),
-                                )
+                            if (activeGhostKind != null) {
+                                AnimatedVisibility(
+                                    visible = showDropAfterLast,
+                                    enter = expandVertically(
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ) + fadeIn(tween(120)),
+                                    exit = shrinkVertically(
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                    ) + fadeOut(tween(90)),
+                                ) {
+                                    GhostBlockSlot(
+                                        kind = activeGhostKind,
+                                        modifier = Modifier
+                                            .padding(top = 12.dp)
+                                            .testTag("editor_ghost_slot_${items.size}"),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1662,37 +1720,246 @@ private fun RenameDocumentDialog(
 }
 
 @Composable
-private fun DropInsertionLine(modifier: Modifier = Modifier) {
+private fun GhostBlockSlot(
+    kind: EditableItemKind,
+    modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
-    Row(
+    val dashBorderColor = cs.primary.copy(alpha = 0.55f)
+    val fillTint = cs.primaryContainer.copy(alpha = 0.28f)
+    val barColor = cs.primary.copy(alpha = 0.34f)
+    val strongBarColor = cs.primary.copy(alpha = 0.5f)
+    val labelRes = when (kind) {
+        EditableItemKind.HEADING -> R.string.block_type_heading_title
+        EditableItemKind.PARAGRAPH -> R.string.block_type_paragraph_title
+        EditableItemKind.QUOTE -> R.string.block_type_quote_title
+        EditableItemKind.TABLE -> R.string.block_type_table_title
+        EditableItemKind.EQUATION -> R.string.block_type_equation_title
+        EditableItemKind.DIVIDER -> R.string.block_type_divider_title
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(RoundedCornerShape(12.dp))
+            .background(fillTint)
+            .drawBehind {
+                val strokePx = 1.5.dp.toPx()
+                val radiusPx = 12.dp.toPx()
+                val dashPx = 6.dp.toPx()
+                val gapPx = 4.dp.toPx()
+                drawRoundRect(
+                    color = dashBorderColor,
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(
+                        width = strokePx,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f),
+                    ),
+                )
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(cs.primary, CircleShape),
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(9.dp)
-                .background(cs.primary.copy(alpha = 0.2f), RoundedCornerShape(4.5.dp)),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(cs.primary, CircleShape),
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.primary.copy(alpha = 0.78f),
             )
+            when (kind) {
+                EditableItemKind.HEADING -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.58f)
+                            .height(14.dp)
+                            .background(strongBarColor, CircleShape),
+                    )
+                }
+
+                EditableItemKind.PARAGRAPH -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.94f)
+                                .height(7.dp)
+                                .background(barColor, CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.78f)
+                                .height(7.dp)
+                                .background(barColor, CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.48f)
+                                .height(7.dp)
+                                .background(barColor, CircleShape),
+                        )
+                    }
+                }
+
+                EditableItemKind.QUOTE -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .height(28.dp)
+                                .background(cs.primary.copy(alpha = 0.62f), CircleShape),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.8f)
+                                    .height(7.dp)
+                                    .background(barColor, CircleShape),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.52f)
+                                    .height(7.dp)
+                                    .background(barColor, CircleShape),
+                            )
+                        }
+                    }
+                }
+
+                EditableItemKind.TABLE -> {
+                    val gridBorder = cs.primary.copy(alpha = 0.42f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.88f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(cs.surface.copy(alpha = 0.35f))
+                            .drawBehind {
+                                val stroke = 1.dp.toPx()
+                                drawRoundRect(
+                                    color = gridBorder,
+                                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                                    style = Stroke(width = stroke),
+                                )
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.primary.copy(alpha = 0.14f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .height(6.dp)
+                                        .background(strongBarColor, CircleShape),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(gridBorder),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.55f)
+                                        .height(6.dp)
+                                        .background(strongBarColor, CircleShape),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(gridBorder),
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.5f)
+                                        .height(5.dp)
+                                        .background(barColor, CircleShape),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(19.dp)
+                                    .background(gridBorder),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.7f)
+                                        .height(5.dp)
+                                        .background(barColor, CircleShape),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                EditableItemKind.EQUATION -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cs.surface.copy(alpha = 0.36f))
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "∑  f(x) = a² + b²",
+                            fontFamily = SourceSerifMathFamily,
+                            fontSize = 15.sp,
+                            color = cs.primary.copy(alpha = 0.62f),
+                        )
+                    }
+                }
+
+                EditableItemKind.DIVIDER -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(strongBarColor, CircleShape),
+                        )
+                    }
+                }
+            }
         }
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(cs.primary, CircleShape),
-        )
     }
 }
