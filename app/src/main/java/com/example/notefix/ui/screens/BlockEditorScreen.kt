@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -38,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -95,7 +97,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -759,10 +763,10 @@ fun BlockEditorScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 10.dp,
+                        top = 12.dp,
                         bottom = 24.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (selectionMode) 10.dp else 0.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     itemsIndexed(
@@ -870,52 +874,20 @@ fun BlockEditorScreen(
                                 .widthIn(max = 820.dp)
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .then(if (isDragging) Modifier else Modifier.animateItem()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            AnimatedVisibility(
-                                visible = !selectionMode && insertAboveItemId == item.id,
-                                enter = expandVertically(spring()) + fadeIn(),
-                                exit = shrinkVertically(spring()) + fadeOut(),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = cs.surfaceVariant.copy(alpha = 0.55f),
-                                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 14.dp, end = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.editor_insert_above_label),
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = cs.primary,
-                                            )
-                                            IconButton(
-                                                onClick = { insertAboveItemId = null },
-                                                modifier = Modifier.testTag("above_quick_add_close_${item.id}"),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Close,
-                                                    contentDescription = stringResource(R.string.action_cancel),
-                                                    tint = cs.onSurfaceVariant,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            }
-                                        }
-                                        BlockQuickInsertBar(
-                                            onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = item.id) },
-                                            testTagPrefix = "above_quick_add_${item.id}",
-                                        )
-                                    }
-                                }
+                            if (!selectionMode && index > 0) {
+                                BlockInsertGap(
+                                    itemId = item.id,
+                                    isExpanded = insertAboveItemId == item.id,
+                                    anyDragging = draggingItemId != null,
+                                    onToggle = {
+                                        commitActiveEditAndClose()
+                                        showHeaderQuickPicker = false
+                                        insertAboveItemId = if (insertAboveItemId == item.id) null else item.id
+                                    },
+                                    onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = item.id) },
+                                    onClose = { insertAboveItemId = null },
+                                )
                             }
 
                             EditableBlockCard(
@@ -955,11 +927,6 @@ fun BlockEditorScreen(
                                         onDiscardEmptyBlock(item.id)
                                     }
                                 },
-                                onAddAbove = {
-                                    commitActiveEditAndClose()
-                                    showHeaderQuickPicker = false
-                                    insertAboveItemId = if (insertAboveItemId == item.id) null else item.id
-                                },
                                 onDuplicate = {
                                     commitActiveEditAndClose()
                                     dismissQuickPickers()
@@ -998,6 +965,7 @@ fun BlockEditorScreen(
                                 color = cs.surface.copy(alpha = 0.55f),
                                 border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.7f)),
                                 modifier = Modifier
+                                    .padding(top = 14.dp)
                                     .fillMaxWidth()
                                     .widthIn(max = 820.dp)
                                     .heightIn(min = 52.dp)
@@ -1234,7 +1202,6 @@ private fun EditableBlockCard(
     onStartEdit: () -> Unit,
     onCommitEdit: (List<NoteBlock>) -> Unit,
     onCancelEdit: () -> Unit,
-    onAddAbove: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1388,15 +1355,15 @@ private fun EditableBlockCard(
                 }
             } else {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Clean card header: checkbox only in Select mode; kind pill; drag handle only when writing
+                    // Clean compact header: checkbox only in Select mode; kind pill; Duplicate/Delete/Drag when writing
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
                                 start = if (selectionMode) 4.dp else 14.dp,
-                                end = 4.dp,
-                                top = if (selectionMode) 4.dp else 8.dp,
-                                bottom = if (selectionMode) 0.dp else 2.dp,
+                                end = 2.dp,
+                                top = if (selectionMode) 4.dp else 2.dp,
+                                bottom = 0.dp,
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1429,23 +1396,45 @@ private fun EditableBlockCard(
                             )
                         }
                         Spacer(modifier = Modifier.weight(1f))
-                        if (showDragHandle) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = dragHandleModifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(48.dp)
-                                    .testTag("block_drag_${item.id}"),
+                        if (!selectionMode) {
+                            IconButton(
+                                onClick = onDuplicate,
+                                modifier = Modifier.testTag("block_duplicate_${item.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.DragIndicator,
-                                    contentDescription = stringResource(R.string.cd_drag_handle),
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (isDragging) cs.primary else colors.textMuted,
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = stringResource(R.string.cd_duplicate_block),
+                                    modifier = Modifier.size(17.dp),
+                                    tint = colors.textMuted,
                                 )
                             }
-                        } else if (!selectionMode) {
-                            Spacer(modifier = Modifier.heightIn(min = 12.dp))
+                            IconButton(
+                                onClick = onDelete,
+                                modifier = Modifier.testTag("block_delete_${item.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = stringResource(R.string.cd_delete_block),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = colors.textMuted,
+                                )
+                            }
+                            if (showDragHandle) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = dragHandleModifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
+                                        .testTag("block_drag_${item.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DragIndicator,
+                                        contentDescription = stringResource(R.string.cd_drag_handle),
+                                        modifier = Modifier.size(20.dp),
+                                        tint = if (isDragging) cs.primary else colors.textMuted,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -1468,8 +1457,10 @@ private fun EditableBlockCard(
                                 }
                             )
                             .padding(
-                                horizontal = 16.dp,
-                                vertical = if (selectionMode) 8.dp else 6.dp,
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = if (selectionMode) 6.dp else 2.dp,
+                                bottom = if (selectionMode) 12.dp else 14.dp,
                             ),
                     ) {
                         if (EditableItemHelper.isItemContentEmpty(item)) {
@@ -1482,67 +1473,6 @@ private fun EditableBlockCard(
                         } else {
                             NotePreview(blocks = item.blocks)
                         }
-                    }
-
-                    // Bottom action row hidden during Select mode to reduce visual clutter
-                    if (!selectionMode) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 6.dp, end = 4.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            TextButton(
-                                onClick = onAddAbove,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("block_add_above_${item.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Add,
-                                    contentDescription = stringResource(R.string.cd_add_block_above),
-                                    modifier = Modifier.size(16.dp),
-                                    tint = cs.primary,
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.action_add_above),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = cs.primary,
-                                )
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = onDuplicate,
-                                    modifier = Modifier.testTag("block_duplicate_${item.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = stringResource(R.string.cd_duplicate_block),
-                                        modifier = Modifier.size(18.dp),
-                                        tint = cs.onSurfaceVariant,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onDelete,
-                                    modifier = Modifier.testTag("block_delete_${item.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = stringResource(R.string.cd_delete_block),
-                                        modifier = Modifier.size(18.dp),
-                                        tint = cs.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.heightIn(min = 6.dp))
                     }
                 }
             }
@@ -1584,3 +1514,116 @@ private fun RenameDocumentDialog(
         },
     )
 }
+
+@Composable
+private fun BlockInsertGap(
+    itemId: Long,
+    isExpanded: Boolean,
+    anyDragging: Boolean,
+    onToggle: () -> Unit,
+    onInsertKind: (EditableItemKind) -> Unit,
+    onClose: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val insertCd = stringResource(R.string.cd_add_block_above)
+
+    if (anyDragging && !isExpanded) {
+        Spacer(modifier = Modifier.height(14.dp))
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = !isExpanded,
+            enter = fadeIn(spring()),
+            exit = fadeOut(spring()),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .clickable(onClick = onToggle)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = insertCd
+                    }
+                    .testTag("block_insert_gap_$itemId"),
+            ) {
+                HorizontalDivider(
+                    color = colors.borderSubtle.copy(alpha = 0.7f),
+                    thickness = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = cs.background,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(spring()) + fadeIn(),
+            exit = shrinkVertically(spring()) + fadeOut(),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = cs.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_insert_above_label),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = cs.primary,
+                        )
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("above_quick_add_close_$itemId"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.action_cancel),
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    BlockQuickInsertBar(
+                        onInsertKind = onInsertKind,
+                        testTagPrefix = "above_quick_add_$itemId",
+                    )
+                }
+            }
+        }
+    }
+}
+
