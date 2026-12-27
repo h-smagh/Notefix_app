@@ -17,6 +17,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -206,6 +209,11 @@ fun BlockEditorScreen(
     var showDeleteNoteDialog by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var showHeaderQuickPicker by remember { mutableStateOf(false) }
+    var headerPickerPinnedByClick by remember { mutableStateOf(false) }
+    val addBlockHoverSource = remember { MutableInteractionSource() }
+    val quickPickerHoverSource = remember { MutableInteractionSource() }
+    val isAddBlockHovered by addBlockHoverSource.collectIsHoveredAsState()
+    val isQuickPickerHovered by quickPickerHoverSource.collectIsHoveredAsState()
 
     // Drag-to-reorder existing blocks
     var draggingItemId by remember { mutableStateOf<Long?>(null) }
@@ -228,6 +236,33 @@ fun BlockEditorScreen(
 
     fun dismissQuickPickers() {
         showHeaderQuickPicker = false
+        headerPickerPinnedByClick = false
+    }
+
+    // Pop open quick-insert row on cursor hover; auto-close after a short grace period when cursor leaves
+    val isDraggingNewBlock = draggingNewKind != null
+    LaunchedEffect(
+        isAddBlockHovered,
+        isQuickPickerHovered,
+        showHeaderQuickPicker,
+        headerPickerPinnedByClick,
+        isDraggingNewBlock,
+        selectionMode,
+    ) {
+        if (selectionMode) return@LaunchedEffect
+        if (isAddBlockHovered && !showHeaderQuickPicker) {
+            showHeaderQuickPicker = true
+            headerPickerPinnedByClick = false
+        } else if (
+            showHeaderQuickPicker &&
+            !headerPickerPinnedByClick &&
+            !isAddBlockHovered &&
+            !isQuickPickerHovered &&
+            !isDraggingNewBlock
+        ) {
+            delay(260L)
+            showHeaderQuickPicker = false
+        }
     }
 
     fun clearNewBlockDrag() {
@@ -695,9 +730,14 @@ fun BlockEditorScreen(
 
                                 Surface(
                                     onClick = {
-                                        commitActiveEditAndClose()
                                         clearNewBlockDrag()
-                                        showHeaderQuickPicker = !showHeaderQuickPicker
+                                        if (showHeaderQuickPicker && headerPickerPinnedByClick) {
+                                            dismissQuickPickers()
+                                        } else {
+                                            commitActiveEditAndClose()
+                                            showHeaderQuickPicker = true
+                                            headerPickerPinnedByClick = true
+                                        }
                                     },
                                     shape = RoundedCornerShape(9.dp),
                                     color = if (showHeaderQuickPicker) cs.primary else cs.primaryContainer,
@@ -707,6 +747,7 @@ fun BlockEditorScreen(
                                     ),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .hoverable(addBlockHoverSource)
                                         .testTag("editor_add_block_button"),
                                 ) {
                                     Row(
@@ -742,7 +783,11 @@ fun BlockEditorScreen(
                             enter = expandVertically(spring()) + fadeIn(),
                             exit = shrinkVertically(spring()) + fadeOut(),
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .hoverable(quickPickerHoverSource),
+                            ) {
                                 HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
                                 BlockQuickInsertBar(
                                     onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = null) },
@@ -871,6 +916,7 @@ fun BlockEditorScreen(
                         Button(
                             onClick = {
                                 showHeaderQuickPicker = true
+                                headerPickerPinnedByClick = true
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
