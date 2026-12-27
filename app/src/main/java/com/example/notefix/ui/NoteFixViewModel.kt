@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.update
 enum class AppTab {
     CONVERTER,
     NOTES,
-    SYMBOLS,
     SETTINGS,
 }
 
@@ -54,6 +53,8 @@ data class NoteFixUiState(
     val noteEditorTitle: String = "",
     val noteEditorItems: List<EditableItem> = emptyList(),
     val exportFromPersonalNote: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
 ) {
 
     val isEditingPersonalNote: Boolean
@@ -157,6 +158,25 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     private val store = PreferencesStore(application)
     private val personalNotesStore = PersonalNotesStore(application)
     private var itemIdCounter = 1L
+    private val undoStack = ArrayDeque<List<EditableItem>>()
+    private val redoStack = ArrayDeque<List<EditableItem>>()
+    private var dragSnapshotBeforeReorder: List<EditableItem>? = null
+    private var dragChanged = false
+
+    private fun clearHistory() {
+        undoStack.clear()
+        redoStack.clear()
+        dragSnapshotBeforeReorder = null
+        dragChanged = false
+    }
+
+    private fun recordUndoSnapshot(previous: List<EditableItem>) {
+        if (undoStack.size >= MAX_HISTORY_SIZE) {
+            undoStack.removeFirst()
+        }
+        undoStack.addLast(previous)
+        redoStack.clear()
+    }
 
     private val _uiState = MutableStateFlow(
         run {
@@ -268,6 +288,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openEditor() {
+        clearHistory()
         _uiState.update { state ->
             val items = ensureItemsPopulated(state)
             val title = if (state.documentTitle.isBlank()) {
@@ -282,6 +303,8 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 exportFromPersonalNote = false,
                 editableItems = items,
                 documentTitle = title,
+                canUndo = false,
+                canRedo = false,
             )
         }
     }
@@ -443,46 +466,123 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun moveItemUp(id: Long) {
+    private fun applyEditorItems(
+        state: NoteFixUiState,
+        items: List<EditableItem>,
+    ): NoteFixUiState {
+        return if (state.isEditingPersonalNote) {
+            persistPersonalNoteState(state, state.noteEditorTitle, items).copy(
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        } else {
+            state.copy(
+                editableItems = items,
+                hasCustomEdits = true,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun undoEditorAction() {
+        if (undoStack.isEmpty()) return
+        _uiState.update { state ->
+            val previous = undoStack.removeLast()
+            redoStack.addLast(state.activeEditorItems)
+            applyEditorItems(state, previous)
+        }
+    }
+
+    fun redoEditorAction() {
+        if (redoStack.isEmpty()) return
+        _uiState.update { state ->
+            val next = redoStack.removeLast()
+            if (undoStack.size >= MAX_HISTORY_SIZE) {
+                undoStack.removeFirst()
+            }
+            undoStack.addLast(state.activeEditorItems)
+            applyEditorItems(state, next)
+        }
+    }
+
+    fun beginDragReorder() {
+        dragSnapshotBeforeReorder = _uiState.value.activeEditorItems
+        dragChanged = false
+    }
+
+    fun moveItemInDrag(fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex) return
         _uiState.update { state ->
             val list = state.activeEditorItems.toMutableList()
+            if (fromIndex !in list.indices || toIndex !in list.indices) return@update state
+            val moved = list.removeAt(fromIndex)
+            list.add(toIndex, moved)
+            dragChanged = true
+            applyEditorItems(state, list)
+        }
+    }
+
+    fun endDragReorder() {
+        val snapshot = dragSnapshotBeforeReorder
+        val didChange = dragChanged
+        dragSnapshotBeforeReorder = null
+        dragChanged = false
+        if (didChange && snapshot != null && snapshot != _uiState.value.activeEditorItems) {
+            recordUndoSnapshot(snapshot)
+            _uiState.update {
+                it.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty())
+            }
+        }
+    }
+
+    fun moveItemUp(id: Long) {
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            val list = current.toMutableList()
             val idx = list.indexOfFirst { it.id == id }
-            if (idx > 0) {
-                val moved = list.removeAt(idx)
-                list.add(idx - 1, moved)
-            }
-            if (state.isEditingPersonalNote) {
-                persistPersonalNoteState(state, state.noteEditorTitle, list)
-            } else {
-                state.copy(editableItems = list, hasCustomEdits = true)
-            }
+            if (idx <= 0) return@update state
+            recordUndoSnapshot(current)
+            val moved = list.removeAt(idx)
+            list.add(idx - 1, moved)
+            applyEditorItems(state, list)
         }
     }
 
     fun moveItemDown(id: Long) {
         _uiState.update { state ->
-            val list = state.activeEditorItems.toMutableList()
+            val current = state.activeEditorItems
+            val list = current.toMutableList()
             val idx = list.indexOfFirst { it.id == id }
-            if (idx in 0 until list.lastIndex) {
-                val moved = list.removeAt(idx)
-                list.add(idx + 1, moved)
-            }
-            if (state.isEditingPersonalNote) {
-                persistPersonalNoteState(state, state.noteEditorTitle, list)
-            } else {
-                state.copy(editableItems = list, hasCustomEdits = true)
-            }
+            if (idx !in 0 until list.lastIndex) return@update state
+            recordUndoSnapshot(current)
+            val moved = list.removeAt(idx)
+            list.add(idx + 1, moved)
+            applyEditorItems(state, list)
+        }
+    }
+
+    fun duplicateItem(id: Long) {
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            val idx = current.indexOfFirst { it.id == id }
+            if (idx < 0) return@update state
+            recordUndoSnapshot(current)
+            val original = current[idx]
+            val copy = original.copy(id = nextItemId())
+            val list = current.toMutableList()
+            list.add(idx + 1, copy)
+            applyEditorItems(state, list)
         }
     }
 
     fun deleteItem(id: Long) {
         _uiState.update { state ->
-            val filtered = state.activeEditorItems.filterNot { it.id == id }
-            if (state.isEditingPersonalNote) {
-                persistPersonalNoteState(state, state.noteEditorTitle, filtered)
-            } else {
-                state.copy(editableItems = filtered, hasCustomEdits = true)
-            }
+            val current = state.activeEditorItems
+            val filtered = current.filterNot { it.id == id }
+            if (filtered.size == current.size) return@update state
+            recordUndoSnapshot(current)
+            applyEditorItems(state, filtered)
         }
     }
 
@@ -494,18 +594,16 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     fun updateItemBlocks(id: Long, kind: EditableItemKind, blocks: List<NoteBlock>) {
         if (blocks.isEmpty()) return
         _uiState.update { state ->
-            val updated = state.activeEditorItems.map { item ->
+            val current = state.activeEditorItems
+            recordUndoSnapshot(current)
+            val updated = current.map { item ->
                 if (item.id == id) {
                     item.copy(kind = kind, blocks = blocks)
                 } else {
                     item
                 }
             }
-            if (state.isEditingPersonalNote) {
-                persistPersonalNoteState(state, state.noteEditorTitle, updated)
-            } else {
-                state.copy(editableItems = updated, hasCustomEdits = true)
-            }
+            applyEditorItems(state, updated)
         }
     }
 
@@ -517,13 +615,15 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     fun addItemBlocks(kind: EditableItemKind, blocks: List<NoteBlock>, beforeItemId: Long? = null) {
         if (blocks.isEmpty()) return
         _uiState.update { state ->
+            val current = state.activeEditorItems
+            recordUndoSnapshot(current)
             val newItem = EditableItem(
                 id = nextItemId(),
                 kind = kind,
                 blocks = blocks,
                 selected = true,
             )
-            val updatedList = state.activeEditorItems.toMutableList()
+            val updatedList = current.toMutableList()
             val targetIdx = if (beforeItemId != null) {
                 updatedList.indexOfFirst { it.id == beforeItemId }
             } else {
@@ -534,11 +634,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 updatedList.add(newItem)
             }
-            if (state.isEditingPersonalNote) {
-                persistPersonalNoteState(state, state.noteEditorTitle, updatedList)
-            } else {
-                state.copy(editableItems = updatedList, hasCustomEdits = true)
-            }
+            applyEditorItems(state, updatedList)
         }
     }
 
@@ -549,8 +645,9 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
 
     // ---- Personal Notes Actions ----
 
-    fun openNewPersonalNote() {
-        val fresh = PersonalNote()
+    fun openNewPersonalNote(initialFolder: String = "") {
+        clearHistory()
+        val fresh = PersonalNote(folder = initialFolder.trim())
         _uiState.update {
             it.copy(
                 activeNoteDraft = fresh,
@@ -559,12 +656,15 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 overlay = AppOverlay.EDITOR,
                 returnToEditorFromStudio = false,
                 exportFromPersonalNote = false,
+                canUndo = false,
+                canRedo = false,
             )
         }
     }
 
     fun openPersonalNote(id: String) {
         val note = _uiState.value.personalNotes.firstOrNull { it.id == id } ?: return
+        clearHistory()
         val parsedBlocks = if (note.content.isNotBlank()) {
             LatexFixer.fixNotebookNote(note.content, _uiState.value.options).blocks
         } else {
@@ -579,7 +679,33 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 overlay = AppOverlay.EDITOR,
                 returnToEditorFromStudio = false,
                 exportFromPersonalNote = false,
+                canUndo = false,
+                canRedo = false,
             )
+        }
+    }
+
+    fun updatePersonalNoteFolder(id: String, folder: String) {
+        val cleaned = folder.trim().take(32)
+        _uiState.update { state ->
+            val exists = state.personalNotes.any { it.id == id }
+            val updatedList = if (exists) {
+                PersonalNotesStore.sortNotes(
+                    state.personalNotes.map { note ->
+                        if (note.id == id) note.copy(folder = cleaned) else note
+                    }
+                ).also(personalNotesStore::saveNotes)
+            } else {
+                state.personalNotes
+            }
+            val active = state.activeNoteDraft?.let { draft ->
+                if (draft.id == id) {
+                    updatedList.firstOrNull { it.id == id } ?: draft.copy(folder = cleaned)
+                } else {
+                    draft
+                }
+            }
+            state.copy(personalNotes = updatedList, activeNoteDraft = active)
         }
     }
 
@@ -679,5 +805,9 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 noteEditorItems = items,
             )
         }
+    }
+
+    companion object {
+        private const val MAX_HISTORY_SIZE = 30
     }
 }

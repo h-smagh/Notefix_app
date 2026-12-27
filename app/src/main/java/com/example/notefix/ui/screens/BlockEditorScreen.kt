@@ -1,8 +1,19 @@
 package com.example.notefix.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,21 +33,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,40 +72,67 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.NoteBlock
 import com.example.notefix.ui.EditableItem
 import com.example.notefix.ui.EditableItemKind
 import com.example.notefix.ui.components.BlockContentDialog
+import com.example.notefix.ui.components.BlockEditorBody
+import com.example.notefix.ui.components.FolderPickerDialog
 import com.example.notefix.ui.components.NotePreview
+import com.example.notefix.ui.components.rememberBlockEditorDraftState
 import com.example.notefix.ui.theme.LocalNoteFixColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun BlockEditorScreen(
     documentTitle: String,
     items: List<EditableItem>,
+    canUndo: Boolean,
+    canRedo: Boolean,
     onBack: () -> Unit,
     onUpdateTitle: (String) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onToggleSelect: (Long) -> Unit,
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onSelectByKind: (EditableItemKind) -> Unit,
     onMoveUp: (Long) -> Unit,
     onMoveDown: (Long) -> Unit,
+    onDragStart: () -> Unit,
+    onDragMove: (fromIndex: Int, toIndex: Int) -> Unit,
+    onDragEnd: () -> Unit,
+    onDuplicate: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onSaveBlocks: (id: Long, kind: EditableItemKind, blocks: List<NoteBlock>) -> Unit,
     onAddBlocks: (kind: EditableItemKind, blocks: List<NoteBlock>, beforeItemId: Long?) -> Unit,
@@ -95,26 +140,103 @@ fun BlockEditorScreen(
     onOpenExportStudio: () -> Unit,
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    currentFolder: String = "",
+    existingFolders: List<String> = emptyList(),
+    onUpdateFolder: ((String) -> Unit)? = null,
     onCopyNote: (() -> Unit)? = null,
     onSendToHome: (() -> Unit)? = null,
     onDeleteNote: (() -> Unit)? = null,
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val edgeThresholdPx = with(density) { 56.dp.toPx() }
+    val scrollStepPx = with(density) { 12.dp.toPx() }
 
     val selectedCount = items.count { it.selected }
     val allSelected = items.isNotEmpty() && selectedCount == items.size
 
+    var selectionMode by remember { mutableStateOf(false) }
+    var editingItemId by remember { mutableStateOf<Long?>(null) }
+    var commitActiveEditRef by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     var showTitleDialog by remember { mutableStateOf(false) }
+    var showFolderDialog by remember { mutableStateOf(false) }
     var showDeleteNoteDialog by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
-    var editingItem by remember { mutableStateOf<EditableItem?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var insertBeforeItemId by remember { mutableStateOf<Long?>(null) }
 
+    // Drag-to-reorder state
+    var draggingItemId by remember { mutableStateOf<Long?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    val latestItems by rememberUpdatedState(items)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragMove by rememberUpdatedState(onDragMove)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+
+    fun commitActiveEditAndClose() {
+        commitActiveEditRef?.invoke()
+        commitActiveEditRef = null
+        editingItemId = null
+    }
+
+    // Clear inline editor if its block disappeared (e.g., deleted or undone)
+    LaunchedEffect(items, editingItemId) {
+        val currentId = editingItemId
+        if (currentId != null && items.none { it.id == currentId }) {
+            commitActiveEditRef = null
+            editingItemId = null
+        }
+        if (items.isEmpty() && selectionMode) {
+            selectionMode = false
+        }
+    }
+
+    // Smoothly bring the actively edited block into view
+    LaunchedEffect(editingItemId) {
+        val id = editingItemId ?: return@LaunchedEffect
+        val idx = items.indexOfFirst { it.id == id }
+        if (idx >= 0) {
+            listState.animateScrollToItem(idx)
+        }
+    }
+
+    // Intercept back press for inline editing or Select mode before closing the screen
+    BackHandler(enabled = editingItemId != null) {
+        commitActiveEditAndClose()
+    }
+    BackHandler(enabled = editingItemId == null && selectionMode) {
+        selectionMode = false
+    }
+
     val availableKinds = remember(items) {
         EditableItemKind.entries.filter { kind -> items.any { it.kind == kind } }
+    }
+
+    val duplicatedMsg = stringResource(R.string.snackbar_block_duplicated)
+    val movedFolderFmt = stringResource(R.string.snackbar_note_moved_folder)
+    val removedFolderMsg = stringResource(R.string.snackbar_note_removed_folder)
+    val moveUpLabel = stringResource(R.string.cd_move_up)
+    val moveDownLabel = stringResource(R.string.cd_move_down)
+
+    val countLabel = if (selectionMode) {
+        stringResource(R.string.editor_selected_count, selectedCount, items.size)
+    } else if (items.size == 1) {
+        stringResource(R.string.editor_block_count_single)
+    } else {
+        stringResource(R.string.editor_block_count_plural, items.size)
+    }
+    val subtitleText = if (currentFolder.isNotBlank()) {
+        "$currentFolder · $countLabel"
+    } else {
+        countLabel
     }
 
     Box(
@@ -141,7 +263,14 @@ fun BlockEditorScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(
-                            onClick = onBack,
+                            onClick = {
+                                commitActiveEditAndClose()
+                                if (selectionMode) {
+                                    selectionMode = false
+                                } else {
+                                    onBack()
+                                }
+                            },
                             modifier = Modifier.testTag("editor_back_button"),
                         ) {
                             Icon(
@@ -154,7 +283,10 @@ fun BlockEditorScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { showTitleDialog = true }
+                                .clickable {
+                                    commitActiveEditAndClose()
+                                    showTitleDialog = true
+                                }
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                         ) {
                             Text(
@@ -167,9 +299,11 @@ fun BlockEditorScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = stringResource(R.string.editor_selected_count, selectedCount, items.size),
+                                text = subtitleText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (onTogglePin != null) {
@@ -187,145 +321,305 @@ fun BlockEditorScreen(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = { showTitleDialog = true },
-                            modifier = Modifier.testTag("editor_rename_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = stringResource(R.string.cd_rename_document),
-                                modifier = Modifier.size(20.dp),
-                                tint = cs.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                insertBeforeItemId = null
-                                showAddDialog = true
-                            },
-                            modifier = Modifier.testTag("editor_add_block_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = stringResource(R.string.cd_add_block),
-                                tint = cs.onSurface,
-                            )
-                        }
-                        if (onCopyNote != null || onSendToHome != null || onDeleteNote != null) {
-                            Box {
-                                IconButton(
-                                    onClick = { overflowExpanded = true },
-                                    modifier = Modifier.testTag("editor_more_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.MoreVert,
-                                        contentDescription = stringResource(R.string.notes_action_more),
-                                        tint = cs.onSurfaceVariant,
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                modifier = Modifier.testTag("editor_more_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = stringResource(R.string.notes_action_more),
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                                containerColor = cs.surface,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.cd_rename_document)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        commitActiveEditAndClose()
+                                        showTitleDialog = true
+                                    },
+                                )
+                                if (onUpdateFolder != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.notes_folder_action)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.FolderOpen,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showFolderDialog = true
+                                        },
                                     )
                                 }
-                                DropdownMenu(
-                                    expanded = overflowExpanded,
-                                    onDismissRequest = { overflowExpanded = false },
-                                    containerColor = cs.surface,
+                                if (onCopyNote != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.notes_action_copy)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            commitActiveEditAndClose()
+                                            onCopyNote()
+                                        },
+                                    )
+                                }
+                                if (onSendToHome != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.notes_action_send_home)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            commitActiveEditAndClose()
+                                            onSendToHome()
+                                        },
+                                    )
+                                }
+                                if (onDeleteNote != null) {
+                                    HorizontalDivider(color = colors.borderSubtle)
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.notes_action_delete),
+                                                color = colors.danger,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = colors.danger,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showDeleteNoteDialog = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+
+                    // Compact utility bar: switches cleanly between Writing and Select mode
+                    if (selectionMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.editor_selected_count, selectedCount, items.size),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = cs.onSurface,
+                            )
+                            TextButton(
+                                onClick = { selectionMode = false },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("editor_select_done_button"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.editor_action_done),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        commitActiveEditAndClose()
+                                        onUndo()
+                                    },
+                                    enabled = canUndo,
+                                    modifier = Modifier.testTag("editor_undo_button"),
                                 ) {
-                                    if (onCopyNote != null) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.notes_action_copy)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.ContentCopy,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            },
-                                            onClick = {
-                                                overflowExpanded = false
-                                                onCopyNote()
-                                            },
-                                        )
-                                    }
-                                    if (onSendToHome != null) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.notes_action_send_home)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.OpenInNew,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            },
-                                            onClick = {
-                                                overflowExpanded = false
-                                                onSendToHome()
-                                            },
-                                        )
-                                    }
-                                    if (onDeleteNote != null) {
-                                        if (onCopyNote != null || onSendToHome != null) {
-                                            HorizontalDivider(color = colors.borderSubtle)
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Undo,
+                                        contentDescription = stringResource(R.string.cd_undo),
+                                        modifier = Modifier.size(20.dp),
+                                        tint = if (canUndo) cs.onSurface else colors.textMuted.copy(alpha = 0.35f),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        commitActiveEditAndClose()
+                                        onRedo()
+                                    },
+                                    enabled = canRedo,
+                                    modifier = Modifier.testTag("editor_redo_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Redo,
+                                        contentDescription = stringResource(R.string.cd_redo),
+                                        modifier = Modifier.size(20.dp),
+                                        tint = if (canRedo) cs.onSurface else colors.textMuted.copy(alpha = 0.35f),
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(end = 4.dp),
+                            ) {
+                                if (items.isNotEmpty()) {
+                                    Surface(
+                                        onClick = {
+                                            commitActiveEditAndClose()
+                                            selectionMode = true
+                                        },
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = cs.surface,
+                                        border = BorderStroke(1.dp, cs.outline),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("editor_select_mode_button"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Checklist,
+                                                contentDescription = stringResource(R.string.cd_select_blocks),
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.editor_action_select),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = cs.onSurface,
+                                            )
                                         }
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = stringResource(R.string.notes_action_delete),
-                                                    color = colors.danger,
-                                                )
-                                            },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.DeleteOutline,
-                                                    contentDescription = null,
-                                                    tint = colors.danger,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            },
-                                            onClick = {
-                                                overflowExpanded = false
-                                                showDeleteNoteDialog = true
-                                            },
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        commitActiveEditAndClose()
+                                        insertBeforeItemId = null
+                                        showAddDialog = true
+                                    },
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = cs.primaryContainer,
+                                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("editor_add_block_button"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Add,
+                                            contentDescription = stringResource(R.string.cd_add_block),
+                                            tint = cs.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.action_add_block_short),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = cs.onPrimaryContainer,
                                         )
                                     }
                                 }
                             }
                         }
                     }
+
                     HorizontalDivider(color = cs.outline, thickness = 1.dp)
                 }
             }
 
-            // Selection filter chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Selection filter chips — shown only in Select mode
+            AnimatedVisibility(
+                visible = selectionMode && items.isNotEmpty(),
+                enter = expandVertically(spring()) + fadeIn(),
+                exit = shrinkVertically(spring()) + fadeOut(),
             ) {
-                EditorFilterChip(
-                    label = "All (${items.size})",
-                    selected = allSelected,
-                    onClick = onSelectAll,
-                    testTag = "filter_all",
-                )
-                availableKinds.forEach { kind ->
-                    val kindCount = items.count { it.kind == kind }
-                    val kindOnlySelected = kindCount > 0 &&
-                        items.all { if (it.kind == kind) it.selected else !it.selected }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     EditorFilterChip(
-                        label = "${kind.pluralLabel} ($kindCount)",
-                        selected = kindOnlySelected,
-                        onClick = { onSelectByKind(kind) },
-                        testTag = "filter_${kind.name.lowercase()}",
+                        label = "All (${items.size})",
+                        selected = allSelected,
+                        onClick = onSelectAll,
+                        testTag = "filter_all",
                     )
-                }
-                if (selectedCount > 0) {
-                    EditorFilterChip(
-                        label = stringResource(R.string.clear_label),
-                        selected = false,
-                        onClick = onClearSelection,
-                        testTag = "filter_clear",
-                    )
+                    availableKinds.forEach { kind ->
+                        val kindCount = items.count { it.kind == kind }
+                        val kindOnlySelected = kindCount > 0 &&
+                            items.all { if (it.kind == kind) it.selected else !it.selected }
+                        EditorFilterChip(
+                            label = "${kind.pluralLabel} ($kindCount)",
+                            selected = kindOnlySelected,
+                            onClick = { onSelectByKind(kind) },
+                            testTag = "filter_${kind.name.lowercase()}",
+                        )
+                    }
+                    if (selectedCount > 0) {
+                        EditorFilterChip(
+                            label = stringResource(R.string.clear_label),
+                            selected = false,
+                            onClick = onClearSelection,
+                            testTag = "filter_clear",
+                        )
+                    }
                 }
             }
 
@@ -340,7 +634,7 @@ fun BlockEditorScreen(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Description,
@@ -353,32 +647,38 @@ fun BlockEditorScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
                         )
-                        TextButton(
+                        Button(
                             onClick = {
                                 insertBeforeItemId = null
                                 showAddDialog = true
                             },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("editor_empty_add_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.editor_add_first_block))
                         }
                     }
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .imePadding(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 4.dp,
-                        bottom = 20.dp,
+                        top = 10.dp,
+                        bottom = 24.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -387,72 +687,229 @@ fun BlockEditorScreen(
                         items = items,
                         key = { _, item -> item.id },
                     ) { index, item ->
+                        val isDragging = draggingItemId == item.id
+                        val isEditing = !selectionMode && editingItemId == item.id
+                        val translation = if (isDragging) dragOffsetY else 0f
+
+                        val dragHandleModifier = Modifier
+                            .pointerInput(item.id) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        commitActiveEditAndClose()
+                                        draggingItemId = item.id
+                                        dragOffsetY = 0f
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        latestOnDragStart()
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val layoutInfo = listState.layoutInfo
+                                        val visible = layoutInfo.visibleItemsInfo
+                                        val currentInfo = visible.firstOrNull { it.key == item.id }
+                                            ?: return@detectDragGestures
+                                        val currentIdx = currentInfo.index
+                                        val draggedCenterY = currentInfo.offset + currentInfo.size / 2f + dragOffsetY
+
+                                        val target = when {
+                                            dragAmount.y > 0f -> visible.firstOrNull { candidate ->
+                                                candidate.index > currentIdx &&
+                                                    draggedCenterY > candidate.offset + candidate.size / 2f
+                                            }
+                                            dragAmount.y < 0f -> visible.lastOrNull { candidate ->
+                                                candidate.index < currentIdx &&
+                                                    draggedCenterY < candidate.offset + candidate.size / 2f
+                                            }
+                                            else -> null
+                                        }
+
+                                        if (target != null && target.index in latestItems.indices) {
+                                            val delta = if (target.index > currentIdx) {
+                                                (target.offset + target.size - currentInfo.size) - currentInfo.offset
+                                            } else {
+                                                target.offset - currentInfo.offset
+                                            }
+                                            dragOffsetY -= delta
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            latestOnDragMove(currentIdx, target.index)
+                                        }
+
+                                        // Edge auto-scroll
+                                        val viewportStart = layoutInfo.viewportStartOffset.toFloat()
+                                        val viewportEnd = layoutInfo.viewportEndOffset.toFloat()
+                                        val draggedTop = currentInfo.offset + dragOffsetY
+                                        val draggedBottom = draggedTop + currentInfo.size
+                                        when {
+                                            draggedBottom > viewportEnd - edgeThresholdPx -> {
+                                                scope.launch { listState.scrollBy(scrollStepPx) }
+                                            }
+                                            draggedTop < viewportStart + edgeThresholdPx -> {
+                                                scope.launch { listState.scrollBy(-scrollStepPx) }
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingItemId = null
+                                        dragOffsetY = 0f
+                                        latestOnDragEnd()
+                                    },
+                                    onDragCancel = {
+                                        draggingItemId = null
+                                        dragOffsetY = 0f
+                                        latestOnDragEnd()
+                                    },
+                                )
+                            }
+                            .semantics {
+                                val actions = mutableListOf<CustomAccessibilityAction>()
+                                if (index > 0) {
+                                    actions.add(
+                                        CustomAccessibilityAction(moveUpLabel) {
+                                            onMoveUp(item.id)
+                                            true
+                                        }
+                                    )
+                                }
+                                if (index < items.lastIndex) {
+                                    actions.add(
+                                        CustomAccessibilityAction(moveDownLabel) {
+                                            onMoveDown(item.id)
+                                            true
+                                        }
+                                    )
+                                }
+                                customActions = actions
+                            }
+
                         EditableBlockCard(
                             item = item,
-                            canMoveUp = index > 0,
-                            canMoveDown = index < items.lastIndex,
+                            isDragging = isDragging,
+                            isEditing = isEditing,
+                            selectionMode = selectionMode,
+                            showDragHandle = !selectionMode && !isEditing && items.size > 1,
+                            fixOptions = fixOptions,
+                            dragHandleModifier = dragHandleModifier,
                             onToggleSelect = { onToggleSelect(item.id) },
-                            onEdit = { editingItem = item },
+                            onStartEdit = {
+                                if (item.kind != EditableItemKind.DIVIDER && editingItemId != item.id) {
+                                    commitActiveEditAndClose()
+                                    editingItemId = item.id
+                                }
+                            },
+                            onCommitEdit = { updatedBlocks ->
+                                if (updatedBlocks.isNotEmpty() && updatedBlocks != item.blocks) {
+                                    onSaveBlocks(item.id, item.kind, updatedBlocks)
+                                }
+                                commitActiveEditRef = null
+                                editingItemId = null
+                            },
+                            onCancelEdit = {
+                                commitActiveEditRef = null
+                                editingItemId = null
+                            },
+                            registerCommitCallback = { cb ->
+                                if (editingItemId == item.id) {
+                                    commitActiveEditRef = cb
+                                }
+                            },
                             onAddAbove = {
+                                commitActiveEditAndClose()
                                 insertBeforeItemId = item.id
                                 showAddDialog = true
                             },
-                            onMoveUp = { onMoveUp(item.id) },
-                            onMoveDown = { onMoveDown(item.id) },
-                            onDelete = { onDelete(item.id) },
+                            onDuplicate = {
+                                commitActiveEditAndClose()
+                                onDuplicate(item.id)
+                                onShowMessage(duplicatedMsg)
+                            },
+                            onDelete = {
+                                if (editingItemId == item.id) {
+                                    commitActiveEditRef = null
+                                    editingItemId = null
+                                }
+                                onDelete(item.id)
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 820.dp),
+                                .widthIn(max = 820.dp)
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .then(if (isDragging) Modifier else Modifier.animateItem())
+                                .graphicsLayer {
+                                    translationY = translation
+                                    if (isDragging) {
+                                        scaleX = 1.02f
+                                        scaleY = 1.02f
+                                        shadowElevation = 14f
+                                    }
+                                },
                         )
                     }
                 }
             }
 
-            // Sticky bottom CTA bar
-            Surface(
-                color = colors.headerSurface,
-                tonalElevation = 0.dp,
+            // Sticky bottom CTA bar (tucks away during inline editing for more writing room)
+            AnimatedVisibility(
+                visible = editingItemId == null,
+                enter = expandVertically(spring()) + fadeIn(),
+                exit = shrinkVertically(spring()) + fadeOut(),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding(),
+                Surface(
+                    color = colors.headerSurface,
+                    tonalElevation = 0.dp,
                 ) {
-                    HorizontalDivider(color = cs.outline, thickness = 1.dp)
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
+                            .navigationBarsPadding(),
                     ) {
-                        Button(
-                            onClick = onOpenExportStudio,
-                            enabled = selectedCount > 0,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = cs.onPrimary,
-                                disabledContainerColor = cs.primary.copy(alpha = 0.38f),
-                                disabledContentColor = cs.onPrimary.copy(alpha = 0.72f),
-                            ),
+                        HorizontalDivider(color = cs.outline, thickness = 1.dp)
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 600.dp)
-                                .heightIn(min = 50.dp)
-                                .testTag("editor_export_cta"),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = stringResource(R.string.editor_export_selected, selectedCount),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                            val exportEnabled = if (selectionMode) selectedCount > 0 else items.isNotEmpty()
+                            val exportLabel = if (selectionMode) {
+                                stringResource(R.string.editor_export_selected, selectedCount)
+                            } else {
+                                stringResource(R.string.editor_export_all, items.size)
+                            }
+                            Button(
+                                onClick = {
+                                    commitActiveEditAndClose()
+                                    if (!selectionMode && !allSelected) {
+                                        onSelectAll()
+                                    }
+                                    onOpenExportStudio()
+                                },
+                                enabled = exportEnabled,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = cs.primary,
+                                    contentColor = cs.onPrimary,
+                                    disabledContainerColor = cs.primary.copy(alpha = 0.38f),
+                                    disabledContentColor = cs.onPrimary.copy(alpha = 0.72f),
                                 ),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 600.dp)
+                                    .heightIn(min = 50.dp)
+                                    .testTag("editor_export_cta"),
+                            ) {
+                                Text(
+                                    text = exportLabel,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -471,18 +928,17 @@ fun BlockEditorScreen(
         )
     }
 
-    val currentEdit = editingItem
-    if (currentEdit != null) {
-        BlockContentDialog(
-            dialogTitle = stringResource(R.string.editor_edit_block_title),
-            initialKind = currentEdit.kind,
-            initialBlocks = currentEdit.blocks,
-            fixOptions = fixOptions,
-            allowKindChange = false,
-            onDismiss = { editingItem = null },
-            onSaveBlocks = { kind, blocks ->
-                onSaveBlocks(currentEdit.id, kind, blocks)
-                editingItem = null
+    if (showFolderDialog && onUpdateFolder != null) {
+        FolderPickerDialog(
+            currentFolder = currentFolder,
+            existingFolders = existingFolders,
+            onDismiss = { showFolderDialog = false },
+            onSelectFolder = { chosen ->
+                onUpdateFolder(chosen)
+                showFolderDialog = false
+                onShowMessage(
+                    if (chosen.isBlank()) removedFolderMsg else movedFolderFmt.format(chosen)
+                )
             },
         )
     }
@@ -592,21 +1048,44 @@ private fun EditorFilterChip(
 @Composable
 private fun EditableBlockCard(
     item: EditableItem,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
+    isDragging: Boolean,
+    isEditing: Boolean,
+    selectionMode: Boolean,
+    showDragHandle: Boolean,
+    fixOptions: FixOptions,
+    dragHandleModifier: Modifier,
     onToggleSelect: () -> Unit,
-    onEdit: () -> Unit,
+    onStartEdit: () -> Unit,
+    onCommitEdit: (List<NoteBlock>) -> Unit,
+    onCancelEdit: () -> Unit,
+    registerCommitCallback: ((() -> Unit)?) -> Unit,
     onAddAbove: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val shape = RoundedCornerShape(12.dp)
+    val editBlockLabel = stringResource(R.string.editor_tap_to_edit)
 
-    val borderColor = if (item.selected) cs.primary.copy(alpha = 0.65f) else cs.outline
+    val borderColor = when {
+        isDragging || isEditing -> cs.primary
+        selectionMode && item.selected -> cs.primary.copy(alpha = 0.65f)
+        else -> cs.outline
+    }
+    val borderWidth = when {
+        isDragging -> 1.8.dp
+        isEditing -> 1.5.dp
+        selectionMode && item.selected -> 1.3.dp
+        else -> 1.dp
+    }
+    val cardColor = when {
+        isDragging || isEditing -> cs.surface
+        selectionMode && item.selected -> cs.surface
+        else -> cs.surface.copy(alpha = 0.88f)
+    }
+
     val badgeBg = when (item.kind) {
         EditableItemKind.HEADING -> cs.primaryContainer
         EditableItemKind.LIST -> cs.surfaceVariant
@@ -621,134 +1100,282 @@ private fun EditableBlockCard(
     }
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (selectionMode) {
+                Modifier
+                    .clip(shape)
+                    .clickable(onClick = onToggleSelect)
+            } else {
+                Modifier
+            }
+        ),
         shape = shape,
-        color = if (item.selected) cs.surface else cs.surface.copy(alpha = 0.85f),
-        border = BorderStroke(if (item.selected) 1.3.dp else 1.dp, borderColor),
+        color = cardColor,
+        tonalElevation = if (isEditing) 2.dp else 0.dp,
+        border = BorderStroke(borderWidth, borderColor),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Card header: checkbox + kind pill + edit pencil
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = item.selected,
-                    onCheckedChange = { onToggleSelect() },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = cs.primary,
-                        checkmarkColor = cs.onPrimary,
-                        uncheckedColor = cs.onSurfaceVariant,
-                    ),
-                    modifier = Modifier.testTag("block_checkbox_${item.id}"),
+        AnimatedContent(
+            targetState = isEditing,
+            transitionSpec = {
+                fadeIn(spring()) togetherWith fadeOut(spring())
+            },
+            label = "block_inline_edit",
+        ) { editing ->
+            if (editing) {
+                val draftState = rememberBlockEditorDraftState(
+                    key = item.id,
+                    initialKind = item.kind,
+                    initialBlocks = item.blocks,
+                    fixOptions = fixOptions,
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(badgeBg)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = item.kind.badge,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.6.sp,
-                            fontSize = 10.5.sp,
-                        ),
-                        color = badgeText,
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.testTag("block_edit_${item.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(R.string.cd_edit_block),
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
-            }
+                val latestOnCommit by rememberUpdatedState(onCommitEdit)
 
-            // Live rendered block preview
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                NotePreview(blocks = item.blocks)
-            }
-
-            // Bottom action row: add above on left; move up, move down, delete on right
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 4.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(
-                    onClick = onAddAbove,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("block_add_above_${item.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.cd_add_block_above),
-                        modifier = Modifier.size(16.dp),
-                        tint = cs.primary,
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.action_add_above),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = cs.primary,
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onMoveUp,
-                        enabled = canMoveUp,
-                        modifier = Modifier.testTag("block_up_${item.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ArrowUpward,
-                            contentDescription = stringResource(R.string.cd_move_up),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (canMoveUp) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.35f),
-                        )
+                DisposableEffect(draftState, item.id) {
+                    val commit: () -> Unit = {
+                        val blocks = draftState.buildResultBlocks()
+                        if (blocks.isNotEmpty() && blocks != item.blocks) {
+                            latestOnCommit(blocks)
+                        }
                     }
-                    IconButton(
-                        onClick = onMoveDown,
-                        enabled = canMoveDown,
-                        modifier = Modifier.testTag("block_down_${item.id}"),
+                    registerCommitCallback(commit)
+                    onDispose { registerCommitCallback(null) }
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Inline editor header: kind badge on left; Cancel & Done on right
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ArrowDownward,
-                            contentDescription = stringResource(R.string.cd_move_down),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (canMoveDown) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.35f),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(badgeBg)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = item.kind.badge,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.6.sp,
+                                    fontSize = 10.5.sp,
+                                ),
+                                color = badgeText,
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = onCancelEdit,
+                            modifier = Modifier.testTag("block_inline_cancel_${item.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.cd_cancel_editing_block),
+                                modifier = Modifier.size(19.dp),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            onClick = {
+                                val blocks = draftState.buildResultBlocks()
+                                if (blocks.isNotEmpty()) {
+                                    onCommitEdit(blocks)
+                                } else {
+                                    onCancelEdit()
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (draftState.canSave) cs.primary else cs.primary.copy(alpha = 0.35f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("block_inline_done_${item.id}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = stringResource(R.string.cd_done_editing_block),
+                                    tint = cs.onPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.editor_action_done),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = cs.onPrimary,
+                                )
+                            }
+                        }
                     }
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.testTag("block_delete_${item.id}"),
+
+                    HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+
+                    BlockEditorBody(
+                        state = draftState,
+                        allowKindChange = false,
+                        showModeHeader = true,
+                        showHintText = false,
+                        compactHeights = true,
+                        autoFocus = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Clean card header: checkbox only in Select mode; kind pill; drag handle only when writing
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (selectionMode) 4.dp else 14.dp,
+                                end = 4.dp,
+                                top = if (selectionMode) 4.dp else 8.dp,
+                                bottom = if (selectionMode) 0.dp else 2.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.cd_delete_block),
-                            modifier = Modifier.size(18.dp),
-                            tint = cs.onSurfaceVariant,
-                        )
+                        AnimatedVisibility(visible = selectionMode) {
+                            Checkbox(
+                                checked = item.selected,
+                                onCheckedChange = { onToggleSelect() },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = cs.primary,
+                                    checkmarkColor = cs.onPrimary,
+                                    uncheckedColor = cs.onSurfaceVariant,
+                                ),
+                                modifier = Modifier.testTag("block_checkbox_${item.id}"),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(badgeBg)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = item.kind.badge,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.6.sp,
+                                    fontSize = 10.5.sp,
+                                ),
+                                color = badgeText,
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (showDragHandle) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = dragHandleModifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(48.dp)
+                                    .testTag("block_drag_${item.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DragIndicator,
+                                    contentDescription = stringResource(R.string.cd_drag_handle),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (isDragging) cs.primary else colors.textMuted,
+                                )
+                            }
+                        } else if (!selectionMode) {
+                            Spacer(modifier = Modifier.heightIn(min = 12.dp))
+                        }
+                    }
+
+                    // Live rendered block preview — tap directly to edit inline
+                    val canEditInline = !selectionMode && item.kind != EditableItemKind.DIVIDER
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (canEditInline) {
+                                    Modifier
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = editBlockLabel,
+                                            onClick = onStartEdit,
+                                        )
+                                        .testTag("block_edit_${item.id}")
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(
+                                horizontal = 16.dp,
+                                vertical = if (selectionMode) 8.dp else 6.dp,
+                            ),
+                    ) {
+                        NotePreview(blocks = item.blocks)
+                    }
+
+                    // Bottom action row hidden during Select mode to reduce visual clutter
+                    if (!selectionMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, end = 4.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(
+                                onClick = onAddAbove,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("block_add_above_${item.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = stringResource(R.string.cd_add_block_above),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = cs.primary,
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.action_add_above),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = cs.primary,
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = onDuplicate,
+                                    modifier = Modifier.testTag("block_duplicate_${item.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentCopy,
+                                        contentDescription = stringResource(R.string.cd_duplicate_block),
+                                        modifier = Modifier.size(18.dp),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDelete,
+                                    modifier = Modifier.testTag("block_delete_${item.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(R.string.cd_delete_block),
+                                        modifier = Modifier.size(18.dp),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.heightIn(min = 6.dp))
                     }
                 }
             }

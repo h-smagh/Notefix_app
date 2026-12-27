@@ -7,11 +7,11 @@ import com.example.notefix.engine.NoteBlock
 
 enum class EditableItemKind(val badge: String, val pluralLabel: String) {
     HEADING("HEADING", "Headings"),
-    LIST("LIST", "Lists"),
     PARAGRAPH("PARAGRAPH", "Paragraphs"),
-    EQUATION("EQUATION", "Equations"),
+    LIST("LIST", "Lists"),
     QUOTE("QUOTE", "Quotes"),
     TABLE("TABLE", "Tables"),
+    EQUATION("EQUATION", "Equations"),
     DIVIDER("DIVIDER", "Dividers"),
 }
 
@@ -31,35 +31,49 @@ object EditableItemHelper {
             val block = blocks[i]
             when (block) {
                 is NoteBlock.ListItem -> {
-                    val grouped = mutableListOf<NoteBlock>()
-                    while (i < blocks.size && blocks[i] is NoteBlock.ListItem) {
-                        grouped.add(blocks[i])
-                        i++
+                    val grouped = mutableListOf(block)
+                    val ordered = block.ordered
+                    var j = i + 1
+                    while (j < blocks.size) {
+                        val next = blocks[j]
+                        if (next is NoteBlock.ListItem && next.ordered == ordered) {
+                            grouped.add(next)
+                            j++
+                        } else {
+                            break
+                        }
                     }
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.LIST, blocks = grouped))
+                    result.add(
+                        EditableItem(
+                            id = nextId(),
+                            kind = EditableItemKind.LIST,
+                            blocks = grouped,
+                        )
+                    )
+                    i = j
                 }
                 is NoteBlock.Heading -> {
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.HEADING, blocks = listOf(block)))
+                    result.add(EditableItem(nextId(), EditableItemKind.HEADING, listOf(block)))
                     i++
                 }
                 is NoteBlock.Paragraph -> {
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.PARAGRAPH, blocks = listOf(block)))
-                    i++
-                }
-                is NoteBlock.MathBlock -> {
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.EQUATION, blocks = listOf(block)))
+                    result.add(EditableItem(nextId(), EditableItemKind.PARAGRAPH, listOf(block)))
                     i++
                 }
                 is NoteBlock.Quote -> {
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.QUOTE, blocks = listOf(block)))
+                    result.add(EditableItem(nextId(), EditableItemKind.QUOTE, listOf(block)))
                     i++
                 }
                 is NoteBlock.Table -> {
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.TABLE, blocks = listOf(block)))
+                    result.add(EditableItem(nextId(), EditableItemKind.TABLE, listOf(block)))
+                    i++
+                }
+                is NoteBlock.MathBlock -> {
+                    result.add(EditableItem(nextId(), EditableItemKind.EQUATION, listOf(block)))
                     i++
                 }
                 is NoteBlock.Divider -> {
-                    result.add(EditableItem(id = nextId(), kind = EditableItemKind.DIVIDER, blocks = listOf(block)))
+                    result.add(EditableItem(nextId(), EditableItemKind.DIVIDER, listOf(block)))
                     i++
                 }
             }
@@ -81,31 +95,41 @@ object EditableItemHelper {
     }
 
     fun serializeBlocksToMarkdown(blocks: List<NoteBlock>): String {
-        return blocks.joinToString("\n") { block ->
-            when (block) {
-                is NoteBlock.Heading -> {
-                    val prefix = "#".repeat(block.level.coerceIn(1, 6))
-                    "$prefix ${serializeSpans(block.spans)}"
-                }
-                is NoteBlock.Paragraph -> serializeSpans(block.spans)
-                is NoteBlock.MathBlock -> "$$\n${serializeSpans(block.spans)}\n$$"
-                is NoteBlock.Quote -> "> ${serializeSpans(block.spans)}"
-                is NoteBlock.ListItem -> {
-                    val indent = "  ".repeat(block.depth.coerceAtLeast(0))
-                    val marker = if (block.ordered) block.marker else "-"
-                    "$indent$marker ${serializeSpans(block.spans)}"
-                }
-                is NoteBlock.Table -> {
-                    val headerLine = "| " + block.headers.joinToString(" | ") { serializeSpans(it).replace("\n", "<br>") } + " |"
-                    val sepLine = "| " + block.headers.joinToString(" | ") { "---" } + " |"
-                    val bodyLines = block.rows.map { row ->
-                        "| " + row.joinToString(" | ") { serializeSpans(it).replace("\n", "<br>") } + " |"
-                    }
-                    (listOf(headerLine, sepLine) + bodyLines).joinToString("\n")
-                }
-                is NoteBlock.Divider -> "---"
+        val sb = StringBuilder()
+        var prev: NoteBlock? = null
+        for (block in blocks) {
+            if (prev != null) {
+                val bothList = prev is NoteBlock.ListItem && block is NoteBlock.ListItem
+                sb.append(if (bothList) "\n" else "\n\n")
             }
+            sb.append(
+                when (block) {
+                    is NoteBlock.Heading -> {
+                        val prefix = "#".repeat(block.level.coerceIn(1, 6))
+                        "$prefix ${serializeSpans(block.spans)}"
+                    }
+                    is NoteBlock.Paragraph -> serializeSpans(block.spans)
+                    is NoteBlock.MathBlock -> "$$\n${serializeSpans(block.spans)}\n$$"
+                    is NoteBlock.Quote -> "> ${serializeSpans(block.spans)}"
+                    is NoteBlock.ListItem -> {
+                        val indent = "  ".repeat(block.depth.coerceAtLeast(0))
+                        val marker = if (block.ordered) block.marker else "-"
+                        "$indent$marker ${serializeSpans(block.spans)}"
+                    }
+                    is NoteBlock.Table -> {
+                        val headerLine = "| " + block.headers.joinToString(" | ") { serializeSpans(it).replace("\n", "<br>") } + " |"
+                        val sepLine = "| " + block.headers.joinToString(" | ") { "---" } + " |"
+                        val bodyLines = block.rows.map { row ->
+                            "| " + row.joinToString(" | ") { serializeSpans(it).replace("\n", "<br>") } + " |"
+                        }
+                        (listOf(headerLine, sepLine) + bodyLines).joinToString("\n")
+                    }
+                    is NoteBlock.Divider -> "---"
+                }
+            )
+            prev = block
         }
+        return sb.toString()
     }
 
     fun parseEditedText(
@@ -113,6 +137,9 @@ object EditableItemHelper {
         rawText: String,
         options: FixOptions,
     ): List<NoteBlock> {
+        if (kind == EditableItemKind.DIVIDER) {
+            return listOf(NoteBlock.Divider)
+        }
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return emptyList()
 
@@ -121,17 +148,22 @@ object EditableItemHelper {
                 if (trimmed.startsWith("#")) trimmed else "## $trimmed"
             }
             EditableItemKind.QUOTE -> {
-                trimmed.lines().joinToString("\n") { line ->
-                    val t = line.trimStart()
-                    if (t.startsWith(">")) line else "> $line"
-                }
+                if (trimmed.startsWith(">")) trimmed else trimmed.lines().joinToString("\n") { "> $it" }
             }
             EditableItemKind.EQUATION -> {
                 if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) trimmed else "$$\n$trimmed\n$$"
             }
-            EditableItemKind.LIST -> trimmed
-            EditableItemKind.PARAGRAPH -> trimmed
+            EditableItemKind.LIST -> {
+                val firstLine = trimmed.lines().firstOrNull()?.trimStart().orEmpty()
+                val alreadyList = firstLine.startsWith("- ") ||
+                    firstLine.startsWith("* ") ||
+                    firstLine.matches(Regex("^\\d+[.)]\\s+.*"))
+                if (alreadyList) trimmed else trimmed.lines().joinToString("\n") { line ->
+                    if (line.isBlank()) "" else "- $line"
+                }
+            }
             EditableItemKind.TABLE -> trimmed
+            EditableItemKind.PARAGRAPH -> trimmed
             EditableItemKind.DIVIDER -> "---"
         }
 

@@ -2,6 +2,7 @@ package com.example.notefix.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,17 +19,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
@@ -68,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.notefix.data.ClipboardHelper
 import com.example.notefix.data.PersonalNote
+import com.example.notefix.ui.components.FolderPickerDialog
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,9 +86,10 @@ private enum class NotesFilter {
 @Composable
 fun PersonalNotesScreen(
     notes: List<PersonalNote>,
-    onCreateNote: () -> Unit,
+    onCreateNote: (initialFolder: String) -> Unit,
     onOpenNote: (String) -> Unit,
     onTogglePin: (String) -> Unit,
+    onUpdateFolder: (id: String, folder: String) -> Unit,
     onDeleteNote: (String) -> Unit,
     onSendToHome: (PersonalNote) -> Unit,
     onOpenExportStudio: (PersonalNote) -> Unit,
@@ -96,15 +102,33 @@ fun PersonalNotesScreen(
 
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(NotesFilter.ALL) }
+    var selectedFolder by remember { mutableStateOf<String?>(null) }
     var notePendingDelete by remember { mutableStateOf<PersonalNote?>(null) }
+    var notePendingFolder by remember { mutableStateOf<PersonalNote?>(null) }
+
+    val existingFolders = remember(notes) {
+        notes.mapNotNull { it.folder.trim().ifEmpty { null } }
+            .distinctBy { it.lowercase() }
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+    }
+
+    // If the currently filtered folder no longer exists, reset it cleanly.
+    val activeFolder = selectedFolder?.takeIf { sel ->
+        existingFolders.any { it.equals(sel, ignoreCase = true) }
+    }
 
     val pinnedCount = remember(notes) { notes.count { it.pinned } }
-    val filteredNotes = remember(notes, query, filter) {
+    val filteredNotes = remember(notes, query, filter, activeFolder) {
         val q = query.trim().lowercase()
         notes.filter { note ->
             if (filter == NotesFilter.PINNED && !note.pinned) return@filter false
+            if (activeFolder != null && !note.folder.equals(activeFolder, ignoreCase = true)) {
+                return@filter false
+            }
             if (q.isEmpty()) return@filter true
-            note.title.lowercase().contains(q) || note.content.lowercase().contains(q)
+            note.title.lowercase().contains(q) ||
+                note.content.lowercase().contains(q) ||
+                note.folder.lowercase().contains(q)
         }
     }
 
@@ -112,6 +136,8 @@ fun PersonalNotesScreen(
     val deletedMsg = stringResource(R.string.snackbar_note_deleted)
     val pinnedMsg = stringResource(R.string.snackbar_note_pinned)
     val unpinnedMsg = stringResource(R.string.snackbar_note_unpinned)
+    val movedFolderFmt = stringResource(R.string.snackbar_note_moved_folder)
+    val removedFolderMsg = stringResource(R.string.snackbar_note_removed_folder)
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -214,13 +240,19 @@ fun PersonalNotesScreen(
                         )
 
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             NotesFilterPill(
                                 label = stringResource(R.string.notes_filter_all),
-                                selected = filter == NotesFilter.ALL,
-                                onClick = { filter = NotesFilter.ALL },
+                                selected = filter == NotesFilter.ALL && activeFolder == null,
+                                onClick = {
+                                    filter = NotesFilter.ALL
+                                    selectedFolder = null
+                                },
                                 testTag = "notes_filter_all",
                             )
                             NotesFilterPill(
@@ -230,9 +262,28 @@ fun PersonalNotesScreen(
                                     stringResource(R.string.notes_filter_pinned)
                                 },
                                 selected = filter == NotesFilter.PINNED,
-                                onClick = { filter = NotesFilter.PINNED },
+                                onClick = {
+                                    filter = if (filter == NotesFilter.PINNED) {
+                                        NotesFilter.ALL
+                                    } else {
+                                        NotesFilter.PINNED
+                                    }
+                                },
                                 testTag = "notes_filter_pinned",
                             )
+                            existingFolders.forEach { folderName ->
+                                val count = notes.count { it.folder.equals(folderName, ignoreCase = true) }
+                                val isSelected = activeFolder?.equals(folderName, ignoreCase = true) == true
+                                NotesFilterPill(
+                                    label = "$folderName ($count)",
+                                    selected = isSelected,
+                                    showFolderIcon = true,
+                                    onClick = {
+                                        selectedFolder = if (isSelected) null else folderName
+                                    },
+                                    testTag = "notes_folder_filter_${folderName.lowercase()}",
+                                )
+                            }
                         }
                     }
                 }
@@ -244,7 +295,7 @@ fun PersonalNotesScreen(
                         title = stringResource(R.string.notes_empty_title),
                         body = stringResource(R.string.notes_empty_body),
                         actionLabel = stringResource(R.string.notes_new),
-                        onAction = onCreateNote,
+                        onAction = { onCreateNote("") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 760.dp)
@@ -260,6 +311,7 @@ fun PersonalNotesScreen(
                         onAction = {
                             query = ""
                             filter = NotesFilter.ALL
+                            selectedFolder = null
                         },
                         isSecondary = true,
                         modifier = Modifier
@@ -280,6 +332,7 @@ fun PersonalNotesScreen(
                             onTogglePin(note.id)
                             onShowMessage(if (note.pinned) unpinnedMsg else pinnedMsg)
                         },
+                        onRequestMoveFolder = { notePendingFolder = note },
                         onCopy = {
                             val combined = listOf(note.title.trim(), note.content.trim())
                                 .filter { it.isNotEmpty() }
@@ -300,7 +353,7 @@ fun PersonalNotesScreen(
         }
 
         ExtendedFloatingActionButton(
-            onClick = onCreateNote,
+            onClick = { onCreateNote(activeFolder.orEmpty()) },
             containerColor = cs.primary,
             contentColor = cs.onPrimary,
             shape = RoundedCornerShape(14.dp),
@@ -322,6 +375,21 @@ fun PersonalNotesScreen(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 16.dp)
                 .testTag("notes_new_fab"),
+        )
+    }
+
+    notePendingFolder?.let { target ->
+        FolderPickerDialog(
+            currentFolder = target.folder,
+            existingFolders = existingFolders,
+            onDismiss = { notePendingFolder = null },
+            onSelectFolder = { chosen ->
+                onUpdateFolder(target.id, chosen)
+                notePendingFolder = null
+                onShowMessage(
+                    if (chosen.isBlank()) removedFolderMsg else movedFolderFmt.format(chosen)
+                )
+            },
         )
     }
 
@@ -376,6 +444,7 @@ fun PersonalNotesScreen(
 private fun NotesFilterPill(
     label: String,
     selected: Boolean,
+    showFolderIcon: Boolean = false,
     onClick: () -> Unit,
     testTag: String,
 ) {
@@ -394,16 +463,30 @@ private fun NotesFilterPill(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 13.sp,
-                ),
-                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (showFolderIcon) {
+                    Icon(
+                        imageVector = Icons.Outlined.Folder,
+                        contentDescription = null,
+                        tint = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                    ),
+                    color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -413,6 +496,7 @@ private fun PersonalNoteCard(
     note: PersonalNote,
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
+    onRequestMoveFolder: () -> Unit,
     onCopy: () -> Unit,
     onSendToHome: () -> Unit,
     onExportStudio: () -> Unit,
@@ -512,6 +596,20 @@ private fun PersonalNoteCard(
                             },
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.notes_folder_action)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onRequestMoveFolder()
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.notes_action_copy)) },
                             leadingIcon = {
                                 Icon(
@@ -529,7 +627,7 @@ private fun PersonalNoteCard(
                             text = { Text(stringResource(R.string.notes_action_send_home)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Outlined.OpenInNew,
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -598,6 +696,32 @@ private fun PersonalNoteCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (note.folder.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(cs.primaryContainer.copy(alpha = 0.72f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Folder,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = note.folder,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                            ),
+                            color = cs.onPrimaryContainer,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 Text(
                     text = timeLabel,
                     style = MaterialTheme.typography.bodySmall,

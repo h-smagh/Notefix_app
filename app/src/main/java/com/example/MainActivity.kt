@@ -42,14 +42,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Settings
@@ -105,7 +103,6 @@ import com.example.notefix.ui.screens.ConverterScreen
 import com.example.notefix.ui.screens.ExportStudioScreen
 import com.example.notefix.ui.screens.PersonalNotesScreen
 import com.example.notefix.ui.screens.SettingsScreen
-import com.example.notefix.ui.screens.SymbolGuideScreen
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.NoteFixTheme
 import kotlinx.coroutines.Dispatchers
@@ -358,18 +355,32 @@ private fun NoteFixApp(
         val pinnedMsg = stringResource(R.string.snackbar_note_pinned)
         val unpinnedMsg = stringResource(R.string.snackbar_note_unpinned)
 
+        val existingFolders = remember(state.personalNotes) {
+            state.personalNotes.mapNotNull { it.folder.trim().ifEmpty { null } }
+                .distinctBy { it.lowercase() }
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
             BlockEditorScreen(
                 documentTitle = state.activeEditorTitle,
                 items = state.activeEditorItems,
+                canUndo = state.canUndo,
+                canRedo = state.canRedo,
                 onBack = viewModel::navigateBackFromOverlay,
                 onUpdateTitle = viewModel::updateDocumentTitle,
+                onUndo = viewModel::undoEditorAction,
+                onRedo = viewModel::redoEditorAction,
                 onToggleSelect = viewModel::toggleItemSelection,
                 onSelectAll = viewModel::selectAllItems,
                 onClearSelection = viewModel::clearItemSelection,
                 onSelectByKind = viewModel::selectItemsByKind,
                 onMoveUp = viewModel::moveItemUp,
                 onMoveDown = viewModel::moveItemDown,
+                onDragStart = viewModel::beginDragReorder,
+                onDragMove = viewModel::moveItemInDrag,
+                onDragEnd = viewModel::endDragReorder,
+                onDuplicate = viewModel::duplicateItem,
                 onDelete = viewModel::deleteItem,
                 onSaveBlocks = viewModel::updateItemBlocks,
                 onAddBlocks = { kind, blocks, beforeId -> viewModel.addItemBlocks(kind, blocks, beforeId) },
@@ -381,6 +392,11 @@ private fun NoteFixApp(
                         viewModel.togglePinPersonalNote(draft.id)
                         showMessage(if (draft.pinned) unpinnedMsg else pinnedMsg)
                     }
+                },
+                currentFolder = personalDraft?.folder.orEmpty(),
+                existingFolders = existingFolders,
+                onUpdateFolder = personalDraft?.let { draft ->
+                    { folder -> viewModel.updatePersonalNoteFolder(draft.id, folder) }
                 },
                 onCopyNote = personalDraft?.let {
                     {
@@ -404,6 +420,7 @@ private fun NoteFixApp(
                         showMessage(deletedNoteMsg)
                     }
                 },
+                onShowMessage = showMessage,
             )
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -592,9 +609,10 @@ private fun NoteFixApp(
                                 val sentHomeMsg = stringResource(R.string.snackbar_note_sent_home)
                                 PersonalNotesScreen(
                                     notes = state.personalNotes,
-                                    onCreateNote = viewModel::openNewPersonalNote,
+                                    onCreateNote = { initialFolder -> viewModel.openNewPersonalNote(initialFolder) },
                                     onOpenNote = viewModel::openPersonalNote,
                                     onTogglePin = viewModel::togglePinPersonalNote,
+                                    onUpdateFolder = viewModel::updatePersonalNoteFolder,
                                     onDeleteNote = viewModel::deletePersonalNote,
                                     onSendToHome = { note ->
                                         viewModel.sendPersonalNoteToHome(note.title, note.content)
@@ -606,8 +624,6 @@ private fun NoteFixApp(
                                     onShowMessage = showMessage,
                                 )
                             }
-
-                            AppTab.SYMBOLS -> SymbolGuideScreen(onShowMessage = showMessage)
 
                             AppTab.SETTINGS -> SettingsScreen(
                                 options = state.options,
@@ -777,12 +793,6 @@ private val NavItems = listOf(
         labelRes = R.string.nav_notes,
         selectedIcon = Icons.Filled.EditNote,
         unselectedIcon = Icons.Outlined.EditNote,
-    ),
-    NavItemSpec(
-        tab = AppTab.SYMBOLS,
-        labelRes = R.string.nav_symbol_guide,
-        selectedIcon = Icons.Filled.Functions,
-        unselectedIcon = Icons.Outlined.Functions,
     ),
     NavItemSpec(
         tab = AppTab.SETTINGS,

@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.PlusJakartaSansFamily
+import com.example.notefix.ui.theme.SourceSerifMathFamily
 
 internal data class RichListRow(
     val id: Long,
@@ -121,6 +124,7 @@ internal fun RichFormatToolbar(
     onToggleStyle: (RichStyleFlag) -> Unit,
     onInsertBullet: () -> Unit,
     onInsertNewline: () -> Unit,
+    onOpenSymbolPicker: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val boldActive = activeState?.isFlagActive(RichStyleFlag.BOLD) == true
@@ -193,6 +197,55 @@ internal fun RichFormatToolbar(
                 active = false,
                 testTag = "rich_fmt_br",
                 onClick = onInsertNewline,
+            )
+        }
+        if (onOpenSymbolPicker != null) {
+            OmegaSymbolChip(
+                onClick = onOpenSymbolPicker,
+                testTag = "rich_fmt_symbol",
+            )
+        }
+    }
+}
+
+@Composable
+internal fun OmegaSymbolChip(
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val cd = stringResource(R.string.symbol_cd_open_picker)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = cs.surfaceVariant,
+        border = BorderStroke(1.dp, cs.outline),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = cd }
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = "Ω",
+                style = TextStyle(
+                    fontFamily = SourceSerifMathFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                ),
+            )
+            Text(
+                text = stringResource(R.string.symbol_btn_label),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = cs.onSurface,
             )
         }
     }

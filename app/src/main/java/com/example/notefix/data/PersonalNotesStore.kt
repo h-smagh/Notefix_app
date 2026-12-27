@@ -10,6 +10,7 @@ data class PersonalNote(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
     val content: String = "",
+    val folder: String = "",
     val pinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
@@ -40,6 +41,7 @@ class PersonalNotesStore(context: Context) {
                 val id = obj.optString(KEY_ID).ifBlank { UUID.randomUUID().toString() }
                 val title = obj.optString(KEY_TITLE, "")
                 val content = obj.optString(KEY_CONTENT, "")
+                val folder = obj.optString(KEY_FOLDER, "").trim()
                 val pinned = obj.optBoolean(KEY_PINNED, false)
                 val createdAt = obj.optLong(KEY_CREATED_AT, 0L)
                 val updatedAt = obj.optLong(KEY_UPDATED_AT, createdAt)
@@ -48,6 +50,7 @@ class PersonalNotesStore(context: Context) {
                         id = id,
                         title = title,
                         content = content,
+                        folder = folder,
                         pinned = pinned,
                         createdAt = createdAt,
                         updatedAt = updatedAt,
@@ -68,6 +71,7 @@ class PersonalNotesStore(context: Context) {
                     .put(KEY_ID, note.id)
                     .put(KEY_TITLE, note.title)
                     .put(KEY_CONTENT, note.content)
+                    .put(KEY_FOLDER, note.folder)
                     .put(KEY_PINNED, note.pinned)
                     .put(KEY_CREATED_AT, note.createdAt)
                     .put(KEY_UPDATED_AT, note.updatedAt)
@@ -89,9 +93,20 @@ class PersonalNotesStore(context: Context) {
         private const val KEY_ID = "id"
         private const val KEY_TITLE = "title"
         private const val KEY_CONTENT = "content"
+        private const val KEY_FOLDER = "folder"
         private const val KEY_PINNED = "pinned"
         private const val KEY_CREATED_AT = "createdAt"
         private const val KEY_UPDATED_AT = "updatedAt"
+
+        val suggestedFolders: List<String> = listOf(
+            "Math",
+            "Physics",
+            "Biology",
+            "Chemistry",
+            "History",
+            "Work",
+            "Personal",
+        )
 
         fun sortNotes(notes: List<PersonalNote>): List<PersonalNote> =
             notes.sortedWith(compareByDescending<PersonalNote> { it.pinned }.thenByDescending { it.updatedAt })
