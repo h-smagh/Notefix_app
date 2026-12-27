@@ -123,6 +123,18 @@ private fun QuickBlockGlyph(
     }
 }
 
+internal fun quickBlockTitleRes(kind: EditableItemKind): Int =
+    QUICK_BLOCK_ICONS.first { it.kind == kind }.titleRes
+
+@Composable
+internal fun QuickBlockGlyphForKind(
+    kind: EditableItemKind,
+    tint: Color,
+) {
+    val item = remember(kind) { QUICK_BLOCK_ICONS.first { it.kind == kind } }
+    QuickBlockGlyph(item = item, tint = tint)
+}
+
 @Composable
 fun BlockQuickInsertBar(
     onInsertKind: (EditableItemKind) -> Unit,

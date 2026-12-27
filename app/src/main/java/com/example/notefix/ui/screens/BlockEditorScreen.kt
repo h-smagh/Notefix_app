@@ -134,7 +134,9 @@ import com.example.notefix.ui.components.BlockKindDragGhost
 import com.example.notefix.ui.components.BlockQuickInsertBar
 import com.example.notefix.ui.components.FolderPickerDialog
 import com.example.notefix.ui.components.NotePreview
+import com.example.notefix.ui.components.QuickBlockGlyphForKind
 import com.example.notefix.ui.components.SymbolPickerSheet
+import com.example.notefix.ui.components.quickBlockTitleRes
 import com.example.notefix.ui.components.rememberBlockEditorDraftState
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.SourceSerifMathFamily
@@ -1096,6 +1098,7 @@ fun BlockEditorScreen(
                                 isEditing = isEditing,
                                 draftState = if (isEditing) activeDraftState else null,
                                 selectionMode = selectionMode,
+                                isSingleBlock = items.size == 1,
                                 showDragHandle = !selectionMode && !isEditing && items.size > 1,
                                 dragHandleModifier = dragHandleModifier,
                                 onToggleSelect = { onToggleSelect(item.id) },
@@ -1125,6 +1128,19 @@ fun BlockEditorScreen(
                                     newlyAddedItemId = null
                                     if (wasNew) {
                                         onDiscardEmptyBlock(item.id)
+                                    }
+                                },
+                                onChangeKind = { newKind ->
+                                    if (newKind != item.kind) {
+                                        dismissQuickPickers()
+                                        val emptyBlocks = EditableItemHelper.createEmptyBlocks(newKind)
+                                        onSaveBlocks(item.id, newKind, emptyBlocks)
+                                        if (newKind == EditableItemKind.DIVIDER) {
+                                            editingItemId = null
+                                            newlyAddedItemId = null
+                                        } else {
+                                            editingItemId = item.id
+                                        }
                                     }
                                 },
                                 onDuplicate = {
@@ -1446,12 +1462,14 @@ private fun EditableBlockCard(
     isEditing: Boolean,
     draftState: BlockEditorDraftState?,
     selectionMode: Boolean,
+    isSingleBlock: Boolean,
     showDragHandle: Boolean,
     dragHandleModifier: Modifier,
     onToggleSelect: () -> Unit,
     onStartEdit: () -> Unit,
     onCommitEdit: (List<NoteBlock>) -> Unit,
     onCancelEdit: () -> Unit,
+    onChangeKind: (EditableItemKind) -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1522,22 +1540,11 @@ private fun EditableBlockCard(
                             .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(badgeBg)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = item.kind.badge,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.6.sp,
-                                    fontSize = 10.5.sp,
-                                ),
-                                color = badgeText,
-                            )
-                        }
+                        BlockKindBadge(
+                            kind = item.kind,
+                            badgeBg = badgeBg,
+                            badgeText = badgeText,
+                        )
                         Spacer(modifier = Modifier.weight(1f))
                         IconButton(
                             onClick = onCancelEdit,
@@ -1602,6 +1609,24 @@ private fun EditableBlockCard(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
+                    AnimatedVisibility(
+                        visible = isSingleBlock &&
+                            item.kind == EditableItemKind.PARAGRAPH &&
+                            !activeDraft.canSave,
+                        enter = expandVertically(spring()) + fadeIn(),
+                        exit = shrinkVertically(spring()) + fadeOut(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                            StarterBlockIconStrip(
+                                currentKind = item.kind,
+                                onSelectKind = onChangeKind,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                 }
             } else {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1629,22 +1654,11 @@ private fun EditableBlockCard(
                                 modifier = Modifier.testTag("block_checkbox_${item.id}"),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(badgeBg)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = item.kind.badge,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.6.sp,
-                                    fontSize = 10.5.sp,
-                                ),
-                                color = badgeText,
-                            )
-                        }
+                        BlockKindBadge(
+                            kind = item.kind,
+                            badgeBg = badgeBg,
+                            badgeText = badgeText,
+                        )
                         Spacer(modifier = Modifier.weight(1f))
                         if (!selectionMode) {
                             IconButton(
@@ -1690,6 +1704,10 @@ private fun EditableBlockCard(
 
                     // Live rendered block preview — tap directly to edit inline
                     val canEditInline = !selectionMode && item.kind != EditableItemKind.DIVIDER
+                    val isEmptyStarter = isSingleBlock &&
+                        !selectionMode &&
+                        item.kind == EditableItemKind.PARAGRAPH &&
+                        EditableItemHelper.isItemContentEmpty(item)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1710,7 +1728,11 @@ private fun EditableBlockCard(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = if (selectionMode) 6.dp else 2.dp,
-                                bottom = if (selectionMode) 12.dp else 14.dp,
+                                bottom = when {
+                                    selectionMode -> 12.dp
+                                    isEmptyStarter -> 4.dp
+                                    else -> 14.dp
+                                },
                             ),
                     ) {
                         if (EditableItemHelper.isItemContentEmpty(item)) {
@@ -1724,6 +1746,95 @@ private fun EditableBlockCard(
                             NotePreview(blocks = item.blocks)
                         }
                     }
+                    if (isEmptyStarter) {
+                        StarterBlockIconStrip(
+                            currentKind = item.kind,
+                            onSelectKind = onChangeKind,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockKindBadge(
+    kind: EditableItemKind,
+    badgeBg: Color,
+    badgeText: Color,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(badgeBg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = kind.badge,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+                fontSize = 10.5.sp,
+            ),
+            color = badgeText,
+        )
+    }
+}
+
+@Composable
+private fun StarterBlockIconStrip(
+    currentKind: EditableItemKind,
+    onSelectKind: (EditableItemKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val alternatives = remember(currentKind) {
+        listOf(
+            EditableItemKind.PARAGRAPH,
+            EditableItemKind.HEADING,
+            EditableItemKind.QUOTE,
+            EditableItemKind.TABLE,
+            EditableItemKind.EQUATION,
+            EditableItemKind.DIVIDER,
+        ).filter { it != currentKind }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 460.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        alternatives.forEach { candidate ->
+            val cd = stringResource(R.string.cd_switch_block_type, stringResource(quickBlockTitleRes(candidate)))
+            Surface(
+                onClick = { onSelectKind(candidate) },
+                shape = RoundedCornerShape(10.dp),
+                color = cs.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        contentDescription = cd
+                    }
+                    .testTag("starter_switch_${candidate.name.lowercase()}"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    QuickBlockGlyphForKind(
+                        kind = candidate,
+                        tint = if (candidate == EditableItemKind.EQUATION) {
+                            cs.primary.copy(alpha = 0.85f)
+                        } else {
+                            cs.onSurfaceVariant.copy(alpha = 0.85f)
+                        },
+                    )
                 }
             }
         }

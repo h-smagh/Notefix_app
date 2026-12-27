@@ -80,6 +80,7 @@
     <string name="cd_back">Back</string>
     <string name="cd_rename_document">Rename document</string>
     <string name="cd_add_block">Add block</string>
+    <string name="cd_switch_block_type">Switch to %1$s block</string>
     <string name="cd_edit_block">Edit block</string>
     <string name="cd_move_up">Move block up</string>
     <string name="cd_move_down">Move block down</string>
