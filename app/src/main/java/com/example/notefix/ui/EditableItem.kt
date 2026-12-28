@@ -28,6 +28,11 @@ data class EditableItem(
     val selected: Boolean = true,
 )
 
+data class HeadingFoldInfo(
+    val hiddenIds: Set<Long>,
+    val sectionCounts: Map<Long, Int>,
+)
+
 object EditableItemHelper {
 
     fun groupBlocks(blocks: List<NoteBlock>, nextId: () -> Long): List<EditableItem> {
@@ -369,5 +374,126 @@ object EditableItemHelper {
             sb.append(text)
         }
         return sb.toString()
+    }
+
+    private val convertibleTextKinds = setOf(
+        EditableItemKind.PARAGRAPH,
+        EditableItemKind.HEADING,
+        EditableItemKind.QUOTE,
+    )
+
+    fun canConvertKind(kind: EditableItemKind): Boolean = kind in convertibleTextKinds
+
+    /**
+     * Converts a text block between PARAGRAPH, HEADING, and QUOTE while preserving inline formatting.
+     * Returns null when the item cannot be converted or already matches [targetKind].
+     */
+    fun convertItemKind(item: EditableItem, targetKind: EditableItemKind): EditableItem? {
+        if (!canConvertKind(item.kind) || !canConvertKind(targetKind) || item.kind == targetKind) {
+            return null
+        }
+        val combinedSpans = extractTextSpans(item.blocks)
+        val newBlocks: List<NoteBlock> = when (targetKind) {
+            EditableItemKind.HEADING -> listOf(NoteBlock.Heading(level = 2, spans = combinedSpans))
+            EditableItemKind.PARAGRAPH -> listOf(NoteBlock.Paragraph(spans = combinedSpans))
+            EditableItemKind.QUOTE -> listOf(NoteBlock.Quote(spans = combinedSpans))
+            else -> return null
+        }
+        return item.copy(kind = targetKind, blocks = newBlocks)
+    }
+
+    private fun extractTextSpans(blocks: List<NoteBlock>): List<InlineSpan> {
+        val result = mutableListOf<InlineSpan>()
+        for (block in blocks) {
+            val blockSpans = when (block) {
+                is NoteBlock.Heading -> block.spans
+                is NoteBlock.Paragraph -> block.spans
+                is NoteBlock.Quote -> block.spans
+                is NoteBlock.ListItem -> block.spans
+                else -> emptyList()
+            }
+            if (result.isNotEmpty() && blockSpans.isNotEmpty()) {
+                result.add(InlineSpan("\n"))
+            }
+            result.addAll(blockSpans)
+        }
+        return result
+    }
+
+    /**
+     * Computes collapsible section membership for Heading blocks based on heading level hierarchy.
+     * A heading owns all following items until the next heading with level <= its own level.
+     */
+    fun computeHeadingFolds(
+        items: List<EditableItem>,
+        collapsedHeadingIds: Set<Long>,
+    ): HeadingFoldInfo {
+        val sectionCounts = mutableMapOf<Long, Int>()
+        val hiddenIds = mutableSetOf<Long>()
+
+        for (i in items.indices) {
+            val item = items[i]
+            if (item.kind != EditableItemKind.HEADING) continue
+            val level = (item.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
+            var count = 0
+            for (j in (i + 1) until items.size) {
+                val next = items[j]
+                if (next.kind == EditableItemKind.HEADING) {
+                    val nextLevel = (next.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
+                    if (nextLevel <= level) break
+                }
+                count++
+            }
+            sectionCounts[item.id] = count
+        }
+
+        val activeCollapsed = mutableListOf<Int>() // stack of heading levels currently folded
+        for (item in items) {
+            if (item.kind == EditableItemKind.HEADING) {
+                val level = (item.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
+                while (activeCollapsed.isNotEmpty() && level <= activeCollapsed.last()) {
+                    activeCollapsed.removeAt(activeCollapsed.lastIndex)
+                }
+                if (activeCollapsed.isNotEmpty()) {
+                    hiddenIds.add(item.id)
+                }
+                if (item.id in collapsedHeadingIds && (sectionCounts[item.id] ?: 0) > 0) {
+                    activeCollapsed.add(level)
+                }
+            } else if (activeCollapsed.isNotEmpty()) {
+                hiddenIds.add(item.id)
+            }
+        }
+
+        return HeadingFoldInfo(
+            hiddenIds = hiddenIds,
+            sectionCounts = sectionCounts,
+        )
+    }
+
+    /**
+     * Returns the IDs of any headings whose section contains [targetItemId].
+     */
+    fun enclosingHeadingIds(items: List<EditableItem>, targetItemId: Long): Set<Long> {
+        val targetIndex = items.indexOfFirst { it.id == targetItemId }
+        if (targetIndex <= 0) return emptySet()
+        val target = items[targetIndex]
+        val result = mutableSetOf<Long>()
+        var ceilingLevel = if (target.kind == EditableItemKind.HEADING) {
+            (target.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
+        } else {
+            Int.MAX_VALUE
+        }
+        for (i in (targetIndex - 1) downTo 0) {
+            val item = items[i]
+            if (item.kind != EditableItemKind.HEADING) continue
+            val level = (item.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
+            if (level < ceilingLevel) {
+                result.add(item.id)
+                ceilingLevel = level
+                if (ceilingLevel <= 1) break
+            }
+        }
+        return result
     }
 }

@@ -72,6 +72,9 @@ data class NoteFixUiState(
     val activeEditorTitle: String
         get() = if (isEditingPersonalNote) noteEditorTitle.ifBlank { "Untitled note" } else documentTitle
 
+    val rawActiveEditorTitle: String
+        get() = if (isEditingPersonalNote) noteEditorTitle else documentTitle
+
     val activeEditorItems: List<EditableItem>
         get() = if (isEditingPersonalNote) noteEditorItems else editableItems
 
@@ -586,6 +589,96 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun convertItemKind(id: Long, targetKind: EditableItemKind): Boolean {
+        var converted = false
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            val idx = current.indexOfFirst { it.id == id }
+            if (idx < 0) return@update state
+            val updatedItem = EditableItemHelper.convertItemKind(current[idx], targetKind)
+                ?: return@update state
+            recordUndoSnapshot(current)
+            val list = current.toMutableList()
+            list[idx] = updatedItem
+            converted = true
+            applyEditorItems(state, list)
+        }
+        return converted
+    }
+
+    fun duplicateSelectedItems(): Int {
+        var count = 0
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            val selectedItems = current.filter { it.selected }
+            if (selectedItems.isEmpty()) return@update state
+            val lastSelectedIdx = current.indexOfLast { it.selected }
+            if (lastSelectedIdx < 0) return@update state
+            recordUndoSnapshot(current)
+            val copies = selectedItems.map { it.copy(id = nextItemId(), selected = true) }
+            val list = current.map { it.copy(selected = false) }.toMutableList()
+            list.addAll(lastSelectedIdx + 1, copies)
+            count = copies.size
+            applyEditorItems(state, list)
+        }
+        return count
+    }
+
+    fun deleteSelectedItems(): Int {
+        var count = 0
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            val filtered = current.filterNot { it.selected }
+            count = current.size - filtered.size
+            if (count <= 0) return@update state
+            recordUndoSnapshot(current)
+            applyEditorItems(state, filtered)
+        }
+        return count
+    }
+
+    fun moveSelectedItemsUp(): Boolean {
+        var moved = false
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            if (current.none { it.selected }) return@update state
+            val list = current.toMutableList()
+            for (i in 1 until list.size) {
+                if (list[i].selected && !list[i - 1].selected) {
+                    val tmp = list[i - 1]
+                    list[i - 1] = list[i]
+                    list[i] = tmp
+                    moved = true
+                }
+            }
+            if (!moved) return@update state
+            recordUndoSnapshot(current)
+            applyEditorItems(state, list)
+        }
+        return moved
+    }
+
+    fun moveSelectedItemsDown(): Boolean {
+        var moved = false
+        _uiState.update { state ->
+            val current = state.activeEditorItems
+            if (current.none { it.selected }) return@update state
+            val list = current.toMutableList()
+            for (i in list.lastIndex - 1 downTo 0) {
+                if (list[i].selected && !list[i + 1].selected) {
+                    val tmp = list[i + 1]
+                    list[i + 1] = list[i]
+                    list[i] = tmp
+                    moved = true
+                }
+            }
+            if (!moved) return@update state
+            recordUndoSnapshot(current)
+            applyEditorItems(state, list)
+        }
+        return moved
+    }
+
     fun updateItem(id: Long, kind: EditableItemKind, rawText: String) {
         val parsedBlocks = EditableItemHelper.parseEditedText(kind, rawText, _uiState.value.options)
         updateItemBlocks(id, kind, parsedBlocks)
@@ -686,13 +779,6 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
 
     // ---- Personal Notes Actions ----
 
-    private fun defaultParagraphItem(): EditableItem = EditableItem(
-        id = nextItemId(),
-        kind = EditableItemKind.PARAGRAPH,
-        blocks = EditableItemHelper.createEmptyBlocks(EditableItemKind.PARAGRAPH),
-        selected = true,
-    )
-
     fun openNewPersonalNote(initialFolder: String = "") {
         clearHistory()
         val fresh = PersonalNote(folder = initialFolder.trim())
@@ -700,7 +786,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 activeNoteDraft = fresh,
                 noteEditorTitle = "",
-                noteEditorItems = listOf(defaultParagraphItem()),
+                noteEditorItems = emptyList(),
                 overlay = AppOverlay.EDITOR,
                 returnToEditorFromStudio = false,
                 exportFromPersonalNote = false,
@@ -721,7 +807,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         val items = if (parsedBlocks.isNotEmpty()) {
             EditableItemHelper.groupBlocks(parsedBlocks, ::nextItemId)
         } else {
-            listOf(defaultParagraphItem())
+            emptyList()
         }
         _uiState.update {
             it.copy(

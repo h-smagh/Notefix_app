@@ -364,6 +364,8 @@ private fun NoteFixApp(
         Box(modifier = Modifier.fillMaxSize()) {
             BlockEditorScreen(
                 documentTitle = state.activeEditorTitle,
+                rawTitle = state.rawActiveEditorTitle,
+                editorSessionKey = personalDraft?.id ?: "home_editor",
                 items = state.activeEditorItems,
                 canUndo = state.canUndo,
                 canRedo = state.canRedo,
@@ -382,6 +384,11 @@ private fun NoteFixApp(
                 onDragEnd = viewModel::endDragReorder,
                 onDuplicate = viewModel::duplicateItem,
                 onDelete = viewModel::deleteItem,
+                onConvertKind = viewModel::convertItemKind,
+                onDuplicateSelected = viewModel::duplicateSelectedItems,
+                onDeleteSelected = viewModel::deleteSelectedItems,
+                onMoveSelectedUp = viewModel::moveSelectedItemsUp,
+                onMoveSelectedDown = viewModel::moveSelectedItemsDown,
                 onSaveBlocks = viewModel::updateItemBlocks,
                 onInsertEmptyBlock = viewModel::addEmptyBlock,
                 onDiscardEmptyBlock = viewModel::discardEmptyNewItem,

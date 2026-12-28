@@ -91,8 +91,7 @@
 
     <string name="editor_selected_count">%1$d of %2$d selected</string>
     <string name="editor_export_selected">Export Selected (%1$d)</string>
-    <string name="editor_empty_title">No blocks yet</string>
-    <string name="editor_add_first_block">Add a block</string>
+    <string name="editor_empty_canvas_hint">Tap anywhere to start writing…</string>
     <string name="editor_rename_title">Document title</string>
     <string name="editor_title_hint">Enter a title for your export</string>
     <string name="editor_add_block_title">Add block</string>
@@ -264,5 +263,30 @@
     <string name="cd_quick_add_block">Add %1$s block</string>
     <string name="editor_tap_add_paragraph">Tap to add a paragraph…</string>
     <string name="editor_empty_block_placeholder">Tap to start writing…</string>
-    <string name="editor_quick_add_hint">Tap to add, or hold &amp; drag between blocks</string>
+    <string name="editor_quick_add_hint">Tap to add, or drag between blocks — or onto text to convert</string>
+
+    <string name="cd_collapse_section">Collapse section</string>
+    <string name="cd_expand_section">Expand section</string>
+    <string name="editor_section_hidden_single">1 hidden</string>
+    <string name="editor_section_hidden_plural">%1$d hidden</string>
+    <string name="editor_folded_count_suffix">%1$d folded</string>
+
+    <string name="editor_drop_turn_into">Turn into %1$s</string>
+    <string name="snackbar_block_converted">Converted to %1$s</string>
+
+    <string name="cd_move_selected_up">Move selected blocks up</string>
+    <string name="cd_move_selected_down">Move selected blocks down</string>
+    <string name="cd_duplicate_selected">Duplicate selected blocks</string>
+    <string name="cd_delete_selected">Delete selected blocks</string>
+    <string name="action_move_up">Up</string>
+    <string name="action_move_down">Down</string>
+    <string name="action_delete_short">Delete</string>
+    <string name="snackbar_blocks_duplicated_single">1 block duplicated</string>
+    <string name="snackbar_blocks_duplicated_plural">%1$d blocks duplicated</string>
+    <string name="snackbar_blocks_deleted_single">1 block deleted</string>
+    <string name="snackbar_blocks_deleted_plural">%1$d blocks deleted</string>
+
+    <string name="editor_inline_title_cd">Note title</string>
+    <string name="cd_edit_note_title">Edit note title</string>
+    <string name="cd_collapse_title_editor">Close title editor</string>
 </resources>
