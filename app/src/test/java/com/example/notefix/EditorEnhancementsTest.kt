@@ -13,69 +13,11 @@ import org.junit.Test
 
 class EditorEnhancementsTest {
 
-    private fun heading(id: Long, level: Int, text: String) = EditableItem(
-        id = id,
-        kind = EditableItemKind.HEADING,
-        blocks = listOf(NoteBlock.Heading(level, listOf(InlineSpan(text)))),
-    )
-
     private fun paragraph(id: Long, vararg spans: InlineSpan) = EditableItem(
         id = id,
         kind = EditableItemKind.PARAGRAPH,
         blocks = listOf(NoteBlock.Paragraph(spans.toList())),
     )
-
-    @Test
-    fun headingFold_respectsHierarchyAndStopsAtSiblingOrHigherHeading() {
-        val items = listOf(
-            heading(1, level = 1, "Chapter 1"),
-            paragraph(2, InlineSpan("Intro")),
-            heading(3, level = 2, "Section 1.1"),
-            paragraph(4, InlineSpan("Body A")),
-            heading(5, level = 3, "Detail 1.1.1"),
-            paragraph(6, InlineSpan("Deep body")),
-            heading(7, level = 2, "Section 1.2"),
-            paragraph(8, InlineSpan("Body B")),
-            heading(9, level = 1, "Empty Chapter"),
-        )
-
-        val foldedSub = EditableItemHelper.computeHeadingFolds(items, collapsedHeadingIds = setOf(3L))
-        assertEquals(7, foldedSub.sectionCounts[1L]) // 2..8
-        assertEquals(3, foldedSub.sectionCounts[3L]) // 4,5,6
-        assertEquals(1, foldedSub.sectionCounts[5L]) // 6
-        assertEquals(1, foldedSub.sectionCounts[7L]) // 8
-        assertEquals(0, foldedSub.sectionCounts[9L])
-        assertEquals(setOf(4L, 5L, 6L), foldedSub.hiddenIds)
-
-        val foldedTop = EditableItemHelper.computeHeadingFolds(items, collapsedHeadingIds = setOf(1L))
-        assertEquals(setOf(2L, 3L, 4L, 5L, 6L, 7L, 8L), foldedTop.hiddenIds)
-    }
-
-    @Test
-    fun headingFold_ignoresEmptyCollapsedHeading() {
-        val items = listOf(
-            heading(1, level = 2, "Empty"),
-            heading(2, level = 2, "Next"),
-            paragraph(3, InlineSpan("Text")),
-        )
-        val info = EditableItemHelper.computeHeadingFolds(items, collapsedHeadingIds = setOf(1L))
-        assertTrue(info.hiddenIds.isEmpty())
-    }
-
-    @Test
-    fun enclosingHeadingIds_returnsOnlyAncestorHeadings() {
-        val items = listOf(
-            heading(1, level = 1, "Top"),
-            heading(2, level = 2, "Sibling"),
-            paragraph(3, InlineSpan("Sibling text")),
-            heading(4, level = 2, "Active"),
-            heading(5, level = 3, "Nested"),
-            paragraph(6, InlineSpan("Target")),
-        )
-        assertEquals(setOf(1L, 4L, 5L), EditableItemHelper.enclosingHeadingIds(items, 6L))
-        assertEquals(setOf(1L), EditableItemHelper.enclosingHeadingIds(items, 4L))
-        assertTrue(EditableItemHelper.enclosingHeadingIds(items, 1L).isEmpty())
-    }
 
     @Test
     fun convertItemKind_preservesFormattingAcrossTextBlocks() {
@@ -115,5 +57,73 @@ class EditorEnhancementsTest {
         assertNull(EditableItemHelper.convertItemKind(divider, EditableItemKind.PARAGRAPH))
         assertNull(EditableItemHelper.convertItemKind(equation, EditableItemKind.QUOTE))
         assertNull(EditableItemHelper.convertItemKind(para, EditableItemKind.PARAGRAPH))
+    }
+
+    @Test
+    fun buildOutline_extractsNonEmptyHeadingsInOrder() {
+        val items = listOf(
+            paragraph(1L, InlineSpan("Lead text")),
+            EditableItem(2L, EditableItemKind.HEADING, listOf(NoteBlock.Heading(1, listOf(InlineSpan("Chapter 1"))))),
+            EditableItem(3L, EditableItemKind.HEADING, listOf(NoteBlock.Heading(2, listOf(InlineSpan("   "))))),
+            paragraph(4L, InlineSpan("Body")),
+            EditableItem(5L, EditableItemKind.HEADING, listOf(NoteBlock.Heading(2, listOf(InlineSpan("Key "), InlineSpan("Ideas"))))),
+            EditableItem(6L, EditableItemKind.DIVIDER, listOf(NoteBlock.Divider)),
+            EditableItem(7L, EditableItemKind.HEADING, listOf(NoteBlock.Heading(3, listOf(InlineSpan("Summary"))))),
+        )
+
+        val outline = EditableItemHelper.buildOutline(items)
+        assertEquals(3, outline.size)
+        assertEquals(2L, outline[0].itemId)
+        assertEquals(1, outline[0].itemIndex)
+        assertEquals(1, outline[0].level)
+        assertEquals("Chapter 1", outline[0].title)
+        assertEquals(5L, outline[1].itemId)
+        assertEquals(4, outline[1].itemIndex)
+        assertEquals("Key Ideas", outline[1].title)
+        assertEquals(7L, outline[2].itemId)
+        assertEquals(6, outline[2].itemIndex)
+        assertEquals(3, outline[2].level)
+    }
+
+    @Test
+    fun draftState_supportsFormattingShortcutsSelectAllAndUndoRedo() {
+        val draft = com.example.notefix.ui.components.BlockEditorDraftState(
+            initialKind = EditableItemKind.PARAGRAPH,
+            initialBlocks = listOf(NoteBlock.Paragraph(listOf(InlineSpan("Hello world")))),
+            fixOptions = com.example.notefix.engine.FixOptions(),
+        )
+
+        assertTrue(draft.selectAllActive())
+        assertEquals(0, draft.textState.fieldValue.selection.start)
+        assertEquals(11, draft.textState.fieldValue.selection.end)
+
+        assertTrue(draft.toggleBold())
+        assertTrue(draft.textState.styles.all { it.bold })
+        assertTrue(draft.toggleItalic())
+        assertTrue(draft.textState.styles.all { it.bold && it.italic })
+
+        assertTrue(draft.undoDraft())
+        assertTrue(draft.textState.styles.all { it.bold && !it.italic })
+        assertTrue(draft.undoDraft())
+        assertTrue(draft.textState.styles.all { !it.bold && !it.italic })
+
+        assertTrue(draft.redoDraft())
+        assertTrue(draft.textState.styles.all { it.bold && !it.italic })
+    }
+
+    @Test
+    fun nextEditableItemId_respectsDividersAndBounds() {
+        val items = listOf(
+            paragraph(1L, InlineSpan("First")),
+            EditableItem(2L, EditableItemKind.HEADING, listOf(NoteBlock.Heading(2, listOf(InlineSpan("Section"))))),
+            EditableItem(3L, EditableItemKind.DIVIDER, listOf(NoteBlock.Divider)),
+            paragraph(4L, InlineSpan("After divider")),
+        )
+
+        assertEquals(2L, EditableItemHelper.nextEditableItemId(items, 1L))
+        assertNull(EditableItemHelper.nextEditableItemId(items, 2L)) // Next block is a divider
+        assertEquals(4L, EditableItemHelper.nextEditableItemId(items, 3L))
+        assertNull(EditableItemHelper.nextEditableItemId(items, 4L)) // Last block
+        assertNull(EditableItemHelper.nextEditableItemId(items, 99L)) // Missing block
     }
 }

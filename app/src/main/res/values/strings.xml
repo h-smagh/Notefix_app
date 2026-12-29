@@ -248,6 +248,7 @@
     <string name="editor_block_count_plural">%1$d blocks</string>
     <string name="editor_action_select">Select</string>
     <string name="editor_action_done">Done</string>
+    <string name="cd_new_block_below">Save and insert new block below</string>
     <string name="editor_export_all">Export all (%1$d)</string>
     <string name="editor_tap_to_edit">Edit block inline</string>
     <string name="cd_select_blocks">Select blocks to export</string>
@@ -264,12 +265,6 @@
     <string name="editor_tap_add_paragraph">Tap to add a paragraph…</string>
     <string name="editor_empty_block_placeholder">Tap to start writing…</string>
     <string name="editor_quick_add_hint">Tap to add, or drag between blocks — or onto text to convert</string>
-
-    <string name="cd_collapse_section">Collapse section</string>
-    <string name="cd_expand_section">Expand section</string>
-    <string name="editor_section_hidden_single">1 hidden</string>
-    <string name="editor_section_hidden_plural">%1$d hidden</string>
-    <string name="editor_folded_count_suffix">%1$d folded</string>
 
     <string name="editor_drop_turn_into">Turn into %1$s</string>
     <string name="snackbar_block_converted">Converted to %1$s</string>
@@ -289,4 +284,14 @@
     <string name="editor_inline_title_cd">Note title</string>
     <string name="cd_edit_note_title">Edit note title</string>
     <string name="cd_collapse_title_editor">Close title editor</string>
+
+    <string name="action_undo">Undo</string>
+    <string name="snackbar_block_deleted">Block deleted</string>
+
+    <string name="editor_outline_title">Outline</string>
+    <string name="cd_open_outline">Open note outline</string>
+    <string name="cd_close_outline">Close note outline</string>
+    <string name="editor_outline_count_single">1 heading</string>
+    <string name="editor_outline_count_plural">%1$d headings</string>
+    <string name="editor_outline_empty">Add a Heading block to build a jumpable outline.</string>
 </resources>

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -64,8 +65,10 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -336,6 +339,22 @@ private fun NoteFixApp(
         }
     }
 
+    val undoActionLabel = stringResource(R.string.action_undo)
+    val showUndoMessage: (String, () -> Unit) -> Unit = { msg, undoAction ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = msg,
+                actionLabel = undoActionLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                undoAction()
+            }
+        }
+    }
+
     val copyPrimary: () -> Unit = {
         if (state.hasContent) {
             val ok = if (state.options.outputMode == OutputMode.MARKDOWN) {
@@ -429,12 +448,14 @@ private fun NoteFixApp(
                     }
                 },
                 onShowMessage = showMessage,
+                onShowUndoMessage = showUndoMessage,
             )
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 84.dp),
+                    .navigationBarsPadding()
+                    .padding(bottom = 88.dp),
             )
         }
         return

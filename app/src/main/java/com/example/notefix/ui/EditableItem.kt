@@ -28,9 +28,11 @@ data class EditableItem(
     val selected: Boolean = true,
 )
 
-data class HeadingFoldInfo(
-    val hiddenIds: Set<Long>,
-    val sectionCounts: Map<Long, Int>,
+data class OutlineEntry(
+    val itemId: Long,
+    val itemIndex: Int,
+    val level: Int,
+    val title: String,
 )
 
 object EditableItemHelper {
@@ -421,79 +423,41 @@ object EditableItemHelper {
     }
 
     /**
-     * Computes collapsible section membership for Heading blocks based on heading level hierarchy.
-     * A heading owns all following items until the next heading with level <= its own level.
+     * Builds a flat document outline from all non-empty Heading blocks in reading order.
      */
-    fun computeHeadingFolds(
-        items: List<EditableItem>,
-        collapsedHeadingIds: Set<Long>,
-    ): HeadingFoldInfo {
-        val sectionCounts = mutableMapOf<Long, Int>()
-        val hiddenIds = mutableSetOf<Long>()
-
-        for (i in items.indices) {
-            val item = items[i]
-            if (item.kind != EditableItemKind.HEADING) continue
-            val level = (item.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
-            var count = 0
-            for (j in (i + 1) until items.size) {
-                val next = items[j]
-                if (next.kind == EditableItemKind.HEADING) {
-                    val nextLevel = (next.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
-                    if (nextLevel <= level) break
-                }
-                count++
-            }
-            sectionCounts[item.id] = count
-        }
-
-        val activeCollapsed = mutableListOf<Int>() // stack of heading levels currently folded
-        for (item in items) {
+    fun buildOutline(items: List<EditableItem>): List<OutlineEntry> {
+        val entries = mutableListOf<OutlineEntry>()
+        items.forEachIndexed { index, item ->
             if (item.kind == EditableItemKind.HEADING) {
-                val level = (item.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
-                while (activeCollapsed.isNotEmpty() && level <= activeCollapsed.last()) {
-                    activeCollapsed.removeAt(activeCollapsed.lastIndex)
+                val heading = item.blocks.firstOrNull() as? NoteBlock.Heading
+                val level = (heading?.level ?: 2).coerceIn(1, 6)
+                val title = heading?.spans?.joinToString("") { it.text }
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.trim()
+                    .orEmpty()
+                if (title.isNotEmpty()) {
+                    entries.add(
+                        OutlineEntry(
+                            itemId = item.id,
+                            itemIndex = index,
+                            level = level,
+                            title = title,
+                        )
+                    )
                 }
-                if (activeCollapsed.isNotEmpty()) {
-                    hiddenIds.add(item.id)
-                }
-                if (item.id in collapsedHeadingIds && (sectionCounts[item.id] ?: 0) > 0) {
-                    activeCollapsed.add(level)
-                }
-            } else if (activeCollapsed.isNotEmpty()) {
-                hiddenIds.add(item.id)
             }
         }
-
-        return HeadingFoldInfo(
-            hiddenIds = hiddenIds,
-            sectionCounts = sectionCounts,
-        )
+        return entries
     }
 
     /**
-     * Returns the IDs of any headings whose section contains [targetItemId].
+     * Returns the id of the block immediately after [currentItemId] if one exists
+     * and is editable (not a [EditableItemKind.DIVIDER]).
      */
-    fun enclosingHeadingIds(items: List<EditableItem>, targetItemId: Long): Set<Long> {
-        val targetIndex = items.indexOfFirst { it.id == targetItemId }
-        if (targetIndex <= 0) return emptySet()
-        val target = items[targetIndex]
-        val result = mutableSetOf<Long>()
-        var ceilingLevel = if (target.kind == EditableItemKind.HEADING) {
-            (target.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
-        } else {
-            Int.MAX_VALUE
-        }
-        for (i in (targetIndex - 1) downTo 0) {
-            val item = items[i]
-            if (item.kind != EditableItemKind.HEADING) continue
-            val level = (item.blocks.firstOrNull() as? NoteBlock.Heading)?.level?.coerceIn(1, 6) ?: 2
-            if (level < ceilingLevel) {
-                result.add(item.id)
-                ceilingLevel = level
-                if (ceilingLevel <= 1) break
-            }
-        }
-        return result
+    fun nextEditableItemId(items: List<EditableItem>, currentItemId: Long): Long? {
+        val idx = items.indexOfFirst { it.id == currentItemId }
+        if (idx < 0) return null
+        val next = items.getOrNull(idx + 1) ?: return null
+        return if (next.kind == EditableItemKind.DIVIDER) null else next.id
     }
 }

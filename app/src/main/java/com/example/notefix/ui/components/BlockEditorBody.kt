@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.outlined.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
@@ -183,15 +184,154 @@ internal class BlockEditorDraftState(
             else -> textState.text.isNotBlank()
         }
 
+    private data class DraftSnapshot(
+        val kind: EditableItemKind,
+        val editMode: BlockEditMode,
+        val headingLevel: Int,
+        val textState: RichTextState,
+        val rawDraft: TextFieldValue,
+        val tableHeaders: List<RichTextState>,
+        val tableRows: List<List<RichTextState>>,
+    )
+
+    private val undoStack = ArrayDeque<DraftSnapshot>()
+    private val redoStack = ArrayDeque<DraftSnapshot>()
+    private var lastTextSnapshotMs: Long = 0L
+    private var lastTextEditKind: Int = 0 // 0=none, 1=insert, -1=delete
+
+    val canUndoDraft: Boolean
+        get() = undoStack.isNotEmpty()
+    val canRedoDraft: Boolean
+        get() = redoStack.isNotEmpty()
+
+    private fun captureSnapshot() = DraftSnapshot(
+        kind = kind,
+        editMode = editMode,
+        headingLevel = headingLevel,
+        textState = textState,
+        rawDraft = rawDraft,
+        tableHeaders = tableHeaders.toList(),
+        tableRows = tableRows.map { it.toList() },
+    )
+
+    private fun pushUndoSnapshot(snapshot: DraftSnapshot = captureSnapshot()) {
+        if (undoStack.size >= 40) {
+            undoStack.removeFirst()
+        }
+        undoStack.addLast(snapshot)
+        redoStack.clear()
+    }
+
+    private fun restoreSnapshot(snapshot: DraftSnapshot) {
+        kind = snapshot.kind
+        editMode = snapshot.editMode
+        headingLevel = snapshot.headingLevel
+        textState = snapshot.textState
+        rawDraft = snapshot.rawDraft
+        tableHeaders.clear()
+        tableHeaders.addAll(snapshot.tableHeaders)
+        tableRows.clear()
+        snapshot.tableRows.forEach { row -> tableRows.add(row.toMutableStateList()) }
+        lastTextSnapshotMs = 0L
+        lastTextEditKind = 0
+    }
+
+    private fun maybeRecordCoalescedTextEdit(
+        oldText: String,
+        newText: String,
+        stylesChanged: Boolean,
+    ) {
+        if (stylesChanged) {
+            pushUndoSnapshot()
+            lastTextSnapshotMs = 0L
+            lastTextEditKind = 0
+            return
+        }
+        if (oldText == newText) return
+        val now = System.currentTimeMillis()
+        val delta = newText.length - oldText.length
+        val editKind = if (delta >= 0) 1 else -1
+        val isBoundary = kotlin.math.abs(delta) > 1 ||
+            (delta == 1 && newText.lastOrNull()?.let { it == ' ' || it == '\n' } == true)
+        val shouldRecord = undoStack.isEmpty() ||
+            isBoundary ||
+            editKind != lastTextEditKind ||
+            (now - lastTextSnapshotMs) > 450L
+        if (shouldRecord) {
+            pushUndoSnapshot()
+            lastTextSnapshotMs = now
+            lastTextEditKind = editKind
+        }
+    }
+
+    fun updateTextState(next: RichTextState) {
+        val current = textState
+        maybeRecordCoalescedTextEdit(
+            oldText = current.text,
+            newText = next.text,
+            stylesChanged = current.text == next.text && current.styles != next.styles,
+        )
+        textState = next
+    }
+
+    fun updateRawDraft(next: TextFieldValue, forceSnapshot: Boolean = false) {
+        val current = rawDraft
+        if (forceSnapshot && next.text != current.text) {
+            pushUndoSnapshot()
+            lastTextSnapshotMs = 0L
+            lastTextEditKind = 0
+        } else {
+            maybeRecordCoalescedTextEdit(
+                oldText = current.text,
+                newText = next.text,
+                stylesChanged = false,
+            )
+        }
+        rawDraft = next
+    }
+
+    fun undoDraft(): Boolean {
+        if (undoStack.isEmpty()) return false
+        val current = captureSnapshot()
+        val previous = undoStack.removeLast()
+        redoStack.addLast(current)
+        restoreSnapshot(previous)
+        return true
+    }
+
+    fun redoDraft(): Boolean {
+        if (redoStack.isEmpty()) return false
+        val current = captureSnapshot()
+        val next = redoStack.removeLast()
+        if (undoStack.size >= 40) {
+            undoStack.removeFirst()
+        }
+        undoStack.addLast(current)
+        restoreSnapshot(next)
+        return true
+    }
+
     fun applyRichTransform(transform: (RichTextState) -> RichTextState) {
+        val before = captureSnapshot()
+        var changed = false
         when (kind) {
             EditableItemKind.TABLE -> {
                 if (focusedCell.isHeader && focusedCell.colIndex in tableHeaders.indices) {
-                    tableHeaders[focusedCell.colIndex] = transform(tableHeaders[focusedCell.colIndex])
+                    val prev = tableHeaders[focusedCell.colIndex]
+                    val next = transform(prev)
+                    if (next != prev) {
+                        tableHeaders[focusedCell.colIndex] = next
+                        changed = true
+                    }
                 } else if (!focusedCell.isHeader && focusedCell.rowIndex in tableRows.indices) {
                     val row = tableRows[focusedCell.rowIndex]
                     if (focusedCell.colIndex in row.indices) {
-                        row[focusedCell.colIndex] = transform(row[focusedCell.colIndex])
+                        val prev = row[focusedCell.colIndex]
+                        val next = transform(prev)
+                        if (next != prev) {
+                            row[focusedCell.colIndex] = next
+                            changed = true
+                        }
                     }
                 }
             }
@@ -199,9 +339,81 @@ internal class BlockEditorDraftState(
             EditableItemKind.PARAGRAPH,
             EditableItemKind.QUOTE,
             EditableItemKind.EQUATION -> {
-                textState = transform(textState)
+                val prev = textState
+                val next = transform(prev)
+                if (next != prev) {
+                    textState = next
+                    changed = true
+                }
             }
             else -> Unit
+        }
+        if (changed) {
+            pushUndoSnapshot(before)
+            lastTextSnapshotMs = 0L
+            lastTextEditKind = 0
+        }
+    }
+
+    fun toggleBold(): Boolean {
+        if (kind == EditableItemKind.EQUATION || kind == EditableItemKind.DIVIDER) return false
+        if (editMode == BlockEditMode.VISUAL) {
+            applyRichTransform { it.toggleStyle(RichStyleFlag.BOLD) }
+        } else {
+            updateRawDraft(toggleRawWrap(rawDraft, "**"), forceSnapshot = true)
+        }
+        return true
+    }
+
+    fun toggleItalic(): Boolean {
+        if (kind == EditableItemKind.EQUATION || kind == EditableItemKind.DIVIDER) return false
+        if (editMode == BlockEditMode.VISUAL) {
+            applyRichTransform { it.toggleStyle(RichStyleFlag.ITALIC) }
+        } else {
+            updateRawDraft(toggleRawWrap(rawDraft, "*"), forceSnapshot = true)
+        }
+        return true
+    }
+
+    fun selectAllActive(): Boolean {
+        if (kind == EditableItemKind.DIVIDER) return false
+        if (editMode == BlockEditMode.RAW) {
+            rawDraft = rawDraft.copy(selection = TextRange(0, rawDraft.text.length))
+            return true
+        }
+        return when (kind) {
+            EditableItemKind.TABLE -> {
+                if (focusedCell.isHeader && focusedCell.colIndex in tableHeaders.indices) {
+                    val cell = tableHeaders[focusedCell.colIndex]
+                    tableHeaders[focusedCell.colIndex] = cell.copy(
+                        fieldValue = cell.fieldValue.copy(selection = TextRange(0, cell.text.length)),
+                    )
+                    true
+                } else if (!focusedCell.isHeader && focusedCell.rowIndex in tableRows.indices) {
+                    val row = tableRows[focusedCell.rowIndex]
+                    if (focusedCell.colIndex in row.indices) {
+                        val cell = row[focusedCell.colIndex]
+                        row[focusedCell.colIndex] = cell.copy(
+                            fieldValue = cell.fieldValue.copy(selection = TextRange(0, cell.text.length)),
+                        )
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+            EditableItemKind.HEADING,
+            EditableItemKind.PARAGRAPH,
+            EditableItemKind.QUOTE,
+            EditableItemKind.EQUATION -> {
+                textState = textState.copy(
+                    fieldValue = textState.fieldValue.copy(selection = TextRange(0, textState.text.length)),
+                )
+                true
+            }
+            EditableItemKind.DIVIDER -> false
         }
     }
 
@@ -209,7 +421,7 @@ internal class BlockEditorDraftState(
         if (editMode == BlockEditMode.VISUAL) {
             applyRichTransform { it.insertText(symbol) }
         } else {
-            rawDraft = insertRawAtCursor(rawDraft, symbol)
+            updateRawDraft(insertRawAtCursor(rawDraft, symbol), forceSnapshot = true)
         }
     }
 
@@ -503,7 +715,7 @@ internal fun BlockEditorBody(
                         ) {
                             RichTextField(
                                 state = state.textState,
-                                onStateChange = { state.textState = it },
+                                onStateChange = { state.updateTextState(it) },
                                 placeholder = stringResource(R.string.block_visual_heading_placeholder),
                                 textStyle = TextStyle(
                                     fontFamily = PlusJakartaSansFamily,
@@ -532,7 +744,7 @@ internal fun BlockEditorBody(
                         ) {
                             RichTextField(
                                 state = state.textState,
-                                onStateChange = { state.textState = it },
+                                onStateChange = { state.updateTextState(it) },
                                 placeholder = stringResource(R.string.block_visual_placeholder),
                                 textStyle = TextStyle(
                                     fontFamily = PlusJakartaSansFamily,
@@ -566,7 +778,7 @@ internal fun BlockEditorBody(
                                 )
                                 RichTextField(
                                     state = state.textState,
-                                    onStateChange = { state.textState = it },
+                                    onStateChange = { state.updateTextState(it) },
                                     placeholder = stringResource(R.string.block_visual_quote_placeholder),
                                     textStyle = TextStyle(
                                         fontFamily = PlusJakartaSansFamily,
@@ -593,7 +805,7 @@ internal fun BlockEditorBody(
                         ) {
                             RichTextField(
                                 state = state.textState,
-                                onStateChange = { state.textState = it },
+                                onStateChange = { state.updateTextState(it) },
                                 placeholder = stringResource(R.string.block_visual_equation_placeholder),
                                 textStyle = TextStyle(
                                     fontFamily = SourceSerifMathFamily,
@@ -665,7 +877,7 @@ internal fun BlockEditorBody(
             } else {
                 OutlinedTextField(
                     value = state.rawDraft,
-                    onValueChange = { state.rawDraft = it },
+                    onValueChange = { state.updateRawDraft(it) },
                     textStyle = TextStyle(
                         fontFamily = JetBrainsMonoFamily,
                         fontSize = 13.sp,
@@ -709,6 +921,7 @@ internal fun BlockEditorBody(
 @Composable
 internal fun BlockFormatToolbarBar(
     state: BlockEditorDraftState,
+    onInsertNextBlock: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -719,11 +932,16 @@ internal fun BlockFormatToolbarBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         if (editMode == BlockEditMode.VISUAL) {
             if (kind == EditableItemKind.EQUATION) {
                 CompactOmegaToolbarButton(
@@ -845,35 +1063,35 @@ internal fun BlockFormatToolbarBar(
                 contentDescription = stringResource(R.string.block_cd_bold),
                 active = false,
                 testTag = "raw_fmt_bold",
-                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "**") },
+                onClick = { state.updateRawDraft(toggleRawWrap(state.rawDraft, "**"), forceSnapshot = true) },
             )
             CompactToolbarIconButton(
                 icon = Icons.Outlined.FormatItalic,
                 contentDescription = stringResource(R.string.block_cd_italic),
                 active = false,
                 testTag = "raw_fmt_italic",
-                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "*") },
+                onClick = { state.updateRawDraft(toggleRawWrap(state.rawDraft, "*"), forceSnapshot = true) },
             )
             CompactToolbarIconButton(
                 icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
                 contentDescription = stringResource(R.string.block_cd_bullet),
                 active = false,
                 testTag = "raw_fmt_bullet",
-                onClick = { state.rawDraft = insertRawLinePrefix(state.rawDraft, "- ") },
+                onClick = { state.updateRawDraft(insertRawLinePrefix(state.rawDraft, "- "), forceSnapshot = true) },
             )
             CompactToolbarIconButton(
                 icon = Icons.Outlined.Code,
                 contentDescription = stringResource(R.string.block_cd_code),
                 active = false,
                 testTag = "raw_fmt_code",
-                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "`") },
+                onClick = { state.updateRawDraft(toggleRawWrap(state.rawDraft, "`"), forceSnapshot = true) },
             )
             CompactToolbarIconButton(
                 icon = Icons.Outlined.Functions,
                 contentDescription = stringResource(R.string.block_cd_math),
                 active = false,
                 testTag = "raw_fmt_math",
-                onClick = { state.rawDraft = toggleRawWrap(state.rawDraft, "$") },
+                onClick = { state.updateRawDraft(toggleRawWrap(state.rawDraft, "$"), forceSnapshot = true) },
             )
             if (kind == EditableItemKind.TABLE) {
                 CompactToolbarIconButton(
@@ -881,7 +1099,7 @@ internal fun BlockFormatToolbarBar(
                     contentDescription = stringResource(R.string.block_cd_br),
                     active = false,
                     testTag = "raw_fmt_br",
-                    onClick = { state.rawDraft = insertRawAtCursor(state.rawDraft, "<br>") },
+                    onClick = { state.updateRawDraft(insertRawAtCursor(state.rawDraft, "<br>"), forceSnapshot = true) },
                 )
             }
             Box(
@@ -896,6 +1114,50 @@ internal fun BlockFormatToolbarBar(
                 onClick = { state.showSymbolPicker = true },
                 testTag = "raw_fmt_symbol",
             )
+        }
+        }
+        if (onInsertNextBlock != null) {
+            val enabled = state.canSave
+            val cd = stringResource(R.string.cd_new_block_below)
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .width(1.dp)
+                    .height(22.dp)
+                    .background(colors.borderSubtle),
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = enabled, onClick = onInsertNextBlock)
+                    .semantics {
+                        this.role = Role.Button
+                        this.contentDescription = cd
+                    }
+                    .testTag("editor_toolbar_next_block"),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (enabled) cs.primaryContainer else cs.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (enabled) cs.primary.copy(alpha = 0.35f) else colors.borderSubtle.copy(alpha = 0.5f),
+                    ),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (enabled) cs.onPrimaryContainer else colors.textMuted.copy(alpha = 0.45f),
+                        )
+                    }
+                }
+            }
         }
     }
 }
