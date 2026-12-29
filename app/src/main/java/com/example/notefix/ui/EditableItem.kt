@@ -451,13 +451,18 @@ object EditableItemHelper {
     }
 
     /**
-     * Returns the id of the block immediately after [currentItemId] if one exists
-     * and is editable (not a [EditableItemKind.DIVIDER]).
+     * Returns the id of the first editable (non-[EditableItemKind.DIVIDER]) block
+     * following [currentItemId], or null if none exists.
      */
     fun nextEditableItemId(items: List<EditableItem>, currentItemId: Long): Long? {
         val idx = items.indexOfFirst { it.id == currentItemId }
         if (idx < 0) return null
-        val next = items.getOrNull(idx + 1) ?: return null
-        return if (next.kind == EditableItemKind.DIVIDER) null else next.id
+        for (i in (idx + 1) until items.size) {
+            val candidate = items[i]
+            if (candidate.kind != EditableItemKind.DIVIDER) {
+                return candidate.id
+            }
+        }
+        return null
     }
 }

@@ -41,8 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +92,7 @@ fun PersonalNotesScreen(
     onDeleteNote: (String) -> Unit,
     onSendToHome: (PersonalNote) -> Unit,
     onOpenExportStudio: (PersonalNote) -> Unit,
+    onActiveFolderChanged: (String) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -115,6 +115,9 @@ fun PersonalNotesScreen(
     // If the currently filtered folder no longer exists, reset it cleanly.
     val activeFolder = selectedFolder?.takeIf { sel ->
         existingFolders.any { it.equals(sel, ignoreCase = true) }
+    }
+    LaunchedEffect(activeFolder) {
+        onActiveFolderChanged(activeFolder.orEmpty())
     }
 
     val pinnedCount = remember(notes) { notes.count { it.pinned } }
@@ -351,31 +354,6 @@ fun PersonalNotesScreen(
                 }
             }
         }
-
-        ExtendedFloatingActionButton(
-            onClick = { onCreateNote(activeFolder.orEmpty()) },
-            containerColor = cs.primary,
-            contentColor = cs.onPrimary,
-            shape = RoundedCornerShape(14.dp),
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
-            icon = {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.notes_new),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 16.dp)
-                .testTag("notes_new_fab"),
-        )
     }
 
     notePendingFolder?.let { target ->

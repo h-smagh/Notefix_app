@@ -796,6 +796,31 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun saveConverterNoteToLibrary(): String? {
+        val state = _uiState.value
+        if (!state.hasContent) return null
+        val blocks = if (state.hasCustomEdits && state.editableItems.isNotEmpty()) {
+            state.editableItems.flatMap { it.blocks }
+        } else {
+            state.result.blocks
+        }
+        if (blocks.isEmpty()) return null
+        val content = EditableItemHelper.serializeBlocksToMarkdown(blocks).trim()
+        if (content.isEmpty()) return null
+        val title = state.documentTitle.trim().ifEmpty { EditableItemHelper.deriveTitle(blocks) }
+        val now = System.currentTimeMillis()
+        val newNote = PersonalNote(
+            title = title,
+            content = content,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val updatedList = PersonalNotesStore.sortNotes(listOf(newNote) + state.personalNotes)
+        personalNotesStore.saveNotes(updatedList)
+        _uiState.update { it.copy(personalNotes = updatedList) }
+        return newNote.id
+    }
+
     fun openPersonalNote(id: String) {
         val note = _uiState.value.personalNotes.firstOrNull { it.id == id } ?: return
         clearHistory()

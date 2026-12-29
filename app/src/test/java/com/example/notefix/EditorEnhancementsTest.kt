@@ -112,18 +112,21 @@ class EditorEnhancementsTest {
     }
 
     @Test
-    fun nextEditableItemId_respectsDividersAndBounds() {
+    fun nextEditableItemId_skipsDividersAndRespectsBounds() {
         val items = listOf(
             paragraph(1L, InlineSpan("First")),
             EditableItem(2L, EditableItemKind.HEADING, listOf(NoteBlock.Heading(2, listOf(InlineSpan("Section"))))),
             EditableItem(3L, EditableItemKind.DIVIDER, listOf(NoteBlock.Divider)),
-            paragraph(4L, InlineSpan("After divider")),
+            EditableItem(4L, EditableItemKind.DIVIDER, listOf(NoteBlock.Divider)),
+            paragraph(5L, InlineSpan("After dividers")),
+            EditableItem(6L, EditableItemKind.DIVIDER, listOf(NoteBlock.Divider)),
         )
 
         assertEquals(2L, EditableItemHelper.nextEditableItemId(items, 1L))
-        assertNull(EditableItemHelper.nextEditableItemId(items, 2L)) // Next block is a divider
-        assertEquals(4L, EditableItemHelper.nextEditableItemId(items, 3L))
-        assertNull(EditableItemHelper.nextEditableItemId(items, 4L)) // Last block
+        assertEquals(5L, EditableItemHelper.nextEditableItemId(items, 2L)) // Skips consecutive dividers
+        assertEquals(5L, EditableItemHelper.nextEditableItemId(items, 3L))
+        assertNull(EditableItemHelper.nextEditableItemId(items, 5L)) // Only a divider remains
+        assertNull(EditableItemHelper.nextEditableItemId(items, 6L)) // Last block
         assertNull(EditableItemHelper.nextEditableItemId(items, 99L)) // Missing block
     }
 }

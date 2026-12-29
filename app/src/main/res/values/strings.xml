@@ -4,13 +4,12 @@
     <string name="nav_notes">Notes</string>
     <string name="nav_settings">Settings</string>
 
-    <string name="copy_fixed_note">Copy Fixed Note</string>
     <string name="copied">Copied</string>
     <string name="copy_plain">Copy plain</string>
     <string name="copy_short">Copy</string>
 
     <string name="hero_title">Fix NotebookLM note formatting</string>
-    <string name="hero_subtitle">Paste saved editable notes with broken LaTeX, Greek letters, fonts, or tables and copy back clean Unicode or rich formatted text.</string>
+    <string name="hero_subtitle">Paste a note to clean up LaTeX, symbols, and tables.</string>
     <string name="output_format_label">Output format</string>
     <string name="output_unicode_full">Unicode (NotebookLM)</string>
     <string name="output_unicode_short">Unicode</string>
@@ -42,10 +41,9 @@
     <string name="toggle_light_mode_cd">Switch to light mode</string>
     <string name="toggle_dark_mode_cd">Switch to dark mode</string>
 
-    <string name="empty_output_title">Paste a note above to clean it up</string>
-    <string name="empty_output_body">Handles broken LaTeX delimiters, line-wrapped equations, Greek letters, font commands, subscripts, superscripts, and copied tables.</string>
+    <string name="empty_output_title">Your fixed note appears here</string>
+    <string name="empty_output_body">Switch between Preview, Text, or HTML once you paste.</string>
     <string name="stats_no_latex">No LaTeX formatting detected — ready to copy as plain text.</string>
-    <string name="stats_local_hint">All processing runs locally on your device.</string>
     <string name="hint_unicode">Ready to paste into NotebookLM editable notes</string>
     <string name="hint_richtext">Copies HTML tables, bold, and sup/sub tags</string>
     <string name="hint_markdown">Clean Markdown with Unicode symbols</string>
@@ -161,6 +159,9 @@
     <string name="notes_time_hours_ago">%1$dh ago</string>
     <string name="notes_saved_local">Saved locally</string>
     <string name="snackbar_note_saved">Note saved</string>
+    <string name="cd_save_to_notes">Save to Notes</string>
+    <string name="snackbar_saved_to_notes">Saved to Notes</string>
+    <string name="action_open">Open</string>
     <string name="snackbar_note_deleted">Note deleted</string>
     <string name="snackbar_note_copied">Note copied to clipboard</string>
     <string name="snackbar_note_sent_home">Loaded into Home</string>

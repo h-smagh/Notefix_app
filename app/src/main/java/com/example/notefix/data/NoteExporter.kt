@@ -530,8 +530,11 @@ object NoteExporter {
             canvas.drawLine(marginH, 38.5f, rightEdge, 38.5f, rulePaint)
         }
 
+        val leftFooter = if (config.showTimestamps) dateLabel else ""
+        val hasFooter = leftFooter.isNotEmpty() || config.showPageNumbers
+
         // Subtle footer rule (non-editorial styles draw the divider above footer)
-        if (!palette.editorialMode) {
+        if (hasFooter && !palette.editorialMode) {
             val footerRulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = palette.borderSubtle
                 strokeWidth = 0.6f
@@ -539,27 +542,26 @@ object NoteExporter {
             canvas.drawLine(marginH, pageHeight - 32f, rightEdge, pageHeight - 32f, footerRulePaint)
         }
 
-        // Footer text
-        val footerParts = mutableListOf("NoteFix")
-        if (config.showTimestamps) footerParts.add(dateLabel)
-        val leftFooter = footerParts.joinToString("  •  ")
-
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (palette.editorialMode) fonts.mono else fonts.sans
-            textSize = if (palette.editorialMode) 7.2f else 7.8f
-            color = palette.textMuted
-        }
-        val footerY = pageHeight - 17.5f
-        canvas.drawText(leftFooter, marginH, footerY, footerPaint)
-
-        if (config.showPageNumbers) {
-            val label = if (palette.editorialMode) {
-                "$counterPrefix $pageNum / $totalPages"
-            } else {
-                "$counterPrefix $pageNum of $totalPages"
+        if (hasFooter) {
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = if (palette.editorialMode) fonts.mono else fonts.sans
+                textSize = if (palette.editorialMode) 7.2f else 7.8f
+                color = palette.textMuted
             }
-            val w = footerPaint.measureText(label)
-            canvas.drawText(label, max(marginH, rightEdge - w), footerY, footerPaint)
+            val footerY = pageHeight - 17.5f
+            if (leftFooter.isNotEmpty()) {
+                canvas.drawText(leftFooter, marginH, footerY, footerPaint)
+            }
+
+            if (config.showPageNumbers) {
+                val label = if (palette.editorialMode) {
+                    "$counterPrefix $pageNum / $totalPages"
+                } else {
+                    "$counterPrefix $pageNum of $totalPages"
+                }
+                val w = footerPaint.measureText(label)
+                canvas.drawText(label, max(marginH, rightEdge - w), footerY, footerPaint)
+            }
         }
     }
 
@@ -785,7 +787,7 @@ object NoteExporter {
         )
 
         val bodyHeight = chunks.sumOf { (it.spacingBefore + it.height + it.spacingAfter).toDouble() }.toFloat()
-        val footerHeight = 62f * ratio
+        val footerHeight = if (config.showTimestamps) 62f * ratio else 0f
         val rawHeight = ceil((padV * 2f + bodyHeight + footerHeight).toDouble()).toInt()
         val maxH = (MAX_IMAGE_HEIGHT * ratio).toInt().coerceAtLeast(360)
         val height = rawHeight.coerceIn((360 * ratio).toInt().coerceAtLeast(240), maxH)
@@ -868,24 +870,24 @@ object NoteExporter {
             y += chunk.height + chunk.spacingAfter
         }
 
-        // Footer rule (non-editorial styles only) + brand mark
-        if (!palette.editorialMode) {
-            val ruleY = height - 66f * ratio
-            val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.borderSubtle
-                strokeWidth = max(0.8f, 1.4f * ratio)
+        // Optional footer rule (non-editorial styles only) and timestamp
+        if (config.showTimestamps) {
+            if (!palette.editorialMode) {
+                val ruleY = height - 66f * ratio
+                val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = palette.borderSubtle
+                    strokeWidth = max(0.8f, 1.4f * ratio)
+                }
+                canvas.drawLine(padH, ruleY, padH + contentWidth, ruleY, rulePaint)
             }
-            canvas.drawLine(padH, ruleY, padH + contentWidth, ruleY, rulePaint)
-        }
 
-        val footerParts = mutableListOf("NoteFix")
-        if (config.showTimestamps) footerParts.add(currentDateLabel())
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (palette.editorialMode) fonts.mono else fonts.sans
-            textSize = (if (palette.editorialMode) 15.5f else 18f) * ratio
-            color = palette.textMuted
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = if (palette.editorialMode) fonts.mono else fonts.sans
+                textSize = (if (palette.editorialMode) 15.5f else 18f) * ratio
+                color = palette.textMuted
+            }
+            canvas.drawText(currentDateLabel(), padH, height - 32f * ratio, footerPaint)
         }
-        canvas.drawText(footerParts.joinToString("  •  "), padH, height - 32f * ratio, footerPaint)
 
         return bitmap
     }

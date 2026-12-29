@@ -1,8 +1,11 @@
 package com.example.notefix.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -83,6 +87,7 @@ fun ConverterScreen(
     onSelectOutputViewMode: (OutputViewMode) -> Unit,
     onOpenEditor: () -> Unit,
     onOpenExportStudio: () -> Unit,
+    onSaveToNotes: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -104,21 +109,28 @@ fun ConverterScreen(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Hero intro
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Hero intro (collapses subtitle once content is pasted so working panes sit higher)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = stringResource(R.string.hero_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = cs.onBackground,
             )
-            Text(
-                text = stringResource(R.string.hero_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-            )
+            AnimatedVisibility(
+                visible = !state.hasContent,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Text(
+                    text = stringResource(R.string.hero_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
 
         HorizontalDivider(color = cs.outline, thickness = 1.dp)
@@ -170,6 +182,7 @@ fun ConverterScreen(
                     },
                     onOpenEditor = onOpenEditor,
                     onOpenExportStudio = onOpenExportStudio,
+                    onSaveToNotes = onSaveToNotes,
                     modifier = paneMod,
                 )
             }
@@ -194,8 +207,10 @@ fun ConverterScreen(
             }
         }
 
-        // Quiet unboxed live stats bar
-        StatsBar(state = state)
+        // Quiet unboxed live stats bar (shown once a note is entered)
+        if (state.hasContent) {
+            StatsBar(state = state)
+        }
 
         HorizontalDivider(color = cs.outline, thickness = 1.dp, modifier = Modifier.padding(top = 6.dp))
 
@@ -353,6 +368,7 @@ private fun OutputViewerPane(
     onCopyPlain: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenExportStudio: () -> Unit,
+    onSaveToNotes: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -500,6 +516,24 @@ private fun OutputViewerPane(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Surface(
+                        onClick = onSaveToNotes,
+                        shape = RoundedCornerShape(9.dp),
+                        color = cs.surface,
+                        border = BorderStroke(1.dp, cs.outline),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("save_to_notes_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.BookmarkAdd,
+                                contentDescription = stringResource(R.string.cd_save_to_notes),
+                                modifier = Modifier.size(20.dp),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
                 HorizontalDivider(color = cs.outline, thickness = 1.dp)
             }
@@ -629,10 +663,10 @@ private fun StatsBar(state: NoteFixUiState) {
         }
     }
 
-    val summary = when {
-        state.hasContent && items.isNotEmpty() -> items.joinToString(" · ")
-        state.hasContent -> stringResource(R.string.stats_no_latex)
-        else -> stringResource(R.string.stats_local_hint)
+    val summary = if (items.isNotEmpty()) {
+        items.joinToString(" · ")
+    } else {
+        stringResource(R.string.stats_no_latex)
     }
 
     val modeHint = when (state.options.outputMode) {
