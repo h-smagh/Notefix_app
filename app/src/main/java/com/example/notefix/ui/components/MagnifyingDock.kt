@@ -1,7 +1,6 @@
 package com.example.notefix.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -10,12 +9,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -41,10 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -74,9 +78,19 @@ data class DockItemSpec(
     val onClick: () -> Unit,
 )
 
-private const val DEFAULT_ICON_SIZE_DP = 40f
-private const val DEFAULT_MAGNIFICATION_DP = 60f
-private const val DEFAULT_DISTANCE_DP = 140f
+private val BOTTOM_PILL_HEIGHT = 72.dp
+private val BOTTOM_SLOT_BASE_WIDTH = 66.dp
+private val BOTTOM_SLOT_EXPAND_EXTRA = 12.dp
+private val SIDE_SLOT_WIDTH = 76.dp
+private val SIDE_SLOT_BASE_HEIGHT = 60.dp
+private val SIDE_SLOT_EXPAND_EXTRA = 10.dp
+private val ICON_CONTAINER_WIDTH = 44.dp
+private val ICON_CONTAINER_HEIGHT = 32.dp
+private val ICON_CIRCLE_BASE_WIDTH = 42.dp
+private val ICON_CIRCLE_BASE_HEIGHT = 30.dp
+private val ICON_GLYPH_SIZE = 20.dp
+private val DEFAULT_DISTANCE_DP = 112f
+private const val MAX_MAGNIFICATION_SCALE = 1.38f
 
 /**
  * Floating horizontal bottom dock with spring-driven proximity magnification
@@ -86,15 +100,13 @@ private const val DEFAULT_DISTANCE_DP = 140f
 fun MagnifyingBottomDock(
     items: List<DockItemSpec>,
     modifier: Modifier = Modifier,
-    iconSize: Dp = DEFAULT_ICON_SIZE_DP.dp,
-    iconMagnification: Dp = DEFAULT_MAGNIFICATION_DP.dp,
     iconDistance: Dp = DEFAULT_DISTANCE_DP.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val density = LocalDensity.current
     val distancePx = with(density) { iconDistance.toPx() }
-    val pillHeight = iconSize + 32.dp
+    val dockShape = RoundedCornerShape(24.dp)
 
     var dockOriginX by remember { mutableFloatStateOf(0f) }
     var pointerRootX by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -108,22 +120,23 @@ fun MagnifyingBottomDock(
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
-            // Steady-height frosted pill anchored to the bottom edge so magnified icons rise above it
+            // Opaque rounded pill with steady height so shadows stay strictly outside
+            // and magnified icons rise cleanly above the top edge
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.headerSurface.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.85f)),
+                shape = dockShape,
+                color = colors.headerSurface,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.78f)),
                 shadowElevation = 6.dp,
-                tonalElevation = 1.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .matchParentSize()
                     .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
-                    .height(pillHeight),
+                    .height(BOTTOM_PILL_HEIGHT),
             ) {}
 
             Row(
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .onGloballyPositioned { coords ->
                         dockOriginX = coords.positionInRoot().x
@@ -132,42 +145,40 @@ fun MagnifyingBottomDock(
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val pos = event.changes.firstOrNull()?.position
+                                val first = event.changes.firstOrNull()
                                 when (event.type) {
                                     PointerEventType.Enter,
                                     PointerEventType.Move,
                                     PointerEventType.Press,
                                     -> {
-                                        if (pos != null) {
-                                            pointerRootX = dockOriginX + pos.x
+                                        if (first != null) {
+                                            pointerRootX = dockOriginX + first.position.x
                                         }
                                     }
-                                    PointerEventType.Exit,
-                                    PointerEventType.Release,
-                                    -> {
+                                    PointerEventType.Exit -> {
                                         pointerRootX = Float.POSITIVE_INFINITY
+                                    }
+                                    PointerEventType.Release -> {
+                                        if (first?.type != PointerType.Mouse) {
+                                            pointerRootX = Float.POSITIVE_INFINITY
+                                        }
                                     }
                                     else -> Unit
                                 }
                             }
                         }
                     }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 items.forEach { item ->
-                    val anchorX = restCentersX[item.key]
-                    val targetSizeDp = computeMagnifiedSize(
+                    val proximity = computeProximity(
                         pointerAxis = pointerRootX,
-                        anchorAxis = anchorX,
+                        anchorAxis = restCentersX[item.key],
                         distancePx = distancePx,
-                        baseSize = iconSize,
-                        magnifiedSize = iconMagnification,
                     )
                     DockIconSlot(
                         item = item,
-                        baseSize = iconSize,
-                        magnifiedSize = iconMagnification,
-                        targetSize = targetSizeDp,
+                        proximity = proximity,
                         isVertical = false,
                         onMeasureCenter = { center ->
                             if (!pointerRootX.isFinite() || restCentersX[item.key] == null) {
@@ -189,15 +200,13 @@ fun MagnifyingBottomDock(
 fun MagnifyingSideDock(
     items: List<DockItemSpec>,
     modifier: Modifier = Modifier,
-    iconSize: Dp = DEFAULT_ICON_SIZE_DP.dp,
-    iconMagnification: Dp = DEFAULT_MAGNIFICATION_DP.dp,
     iconDistance: Dp = DEFAULT_DISTANCE_DP.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val density = LocalDensity.current
     val distancePx = with(density) { iconDistance.toPx() }
-    val slotWidth = iconSize + 36.dp
+    val dockShape = RoundedCornerShape(24.dp)
 
     var dockOriginY by remember { mutableFloatStateOf(0f) }
     var pointerRootY by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -207,24 +216,24 @@ fun MagnifyingSideDock(
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
-            .width(slotWidth + 16.dp)
+            .width(SIDE_SLOT_WIDTH + 18.dp)
             .padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.headerSurface.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.85f)),
+                shape = dockShape,
+                color = colors.headerSurface,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.78f)),
                 shadowElevation = 6.dp,
-                tonalElevation = 1.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier.matchParentSize(),
             ) {}
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .width(slotWidth)
+                    .width(SIDE_SLOT_WIDTH)
                     .onGloballyPositioned { coords ->
                         dockOriginY = coords.positionInRoot().y
                     }
@@ -232,42 +241,40 @@ fun MagnifyingSideDock(
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val pos = event.changes.firstOrNull()?.position
+                                val first = event.changes.firstOrNull()
                                 when (event.type) {
                                     PointerEventType.Enter,
                                     PointerEventType.Move,
                                     PointerEventType.Press,
                                     -> {
-                                        if (pos != null) {
-                                            pointerRootY = dockOriginY + pos.y
+                                        if (first != null) {
+                                            pointerRootY = dockOriginY + first.position.y
                                         }
                                     }
-                                    PointerEventType.Exit,
-                                    PointerEventType.Release,
-                                    -> {
+                                    PointerEventType.Exit -> {
                                         pointerRootY = Float.POSITIVE_INFINITY
+                                    }
+                                    PointerEventType.Release -> {
+                                        if (first?.type != PointerType.Mouse) {
+                                            pointerRootY = Float.POSITIVE_INFINITY
+                                        }
                                     }
                                     else -> Unit
                                 }
                             }
                         }
                     }
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                    .padding(horizontal = 6.dp, vertical = 12.dp),
             ) {
                 items.forEach { item ->
-                    val anchorY = restCentersY[item.key]
-                    val targetSizeDp = computeMagnifiedSize(
+                    val proximity = computeProximity(
                         pointerAxis = pointerRootY,
-                        anchorAxis = anchorY,
+                        anchorAxis = restCentersY[item.key],
                         distancePx = distancePx,
-                        baseSize = iconSize,
-                        magnifiedSize = iconMagnification,
                     )
                     DockIconSlot(
                         item = item,
-                        baseSize = iconSize,
-                        magnifiedSize = iconMagnification,
-                        targetSize = targetSizeDp,
+                        proximity = proximity,
                         isVertical = true,
                         onMeasureCenter = { center ->
                             if (!pointerRootY.isFinite() || restCentersY[item.key] == null) {
@@ -281,84 +288,122 @@ fun MagnifyingSideDock(
     }
 }
 
-private fun computeMagnifiedSize(
+private fun computeProximity(
     pointerAxis: Float,
     anchorAxis: Float?,
     distancePx: Float,
-    baseSize: Dp,
-    magnifiedSize: Dp,
-): Dp {
+): Float {
     if (!pointerAxis.isFinite() || anchorAxis == null || distancePx <= 0f) {
-        return baseSize
+        return 0f
     }
     val delta = abs(pointerAxis - anchorAxis)
-    val factor = (1f - delta / distancePx).coerceIn(0f, 1f)
-    return baseSize + (magnifiedSize - baseSize) * factor
+    return (1f - delta / distancePx).coerceIn(0f, 1f)
 }
 
 @Composable
 private fun DockIconSlot(
     item: DockItemSpec,
-    baseSize: Dp,
-    magnifiedSize: Dp,
-    targetSize: Dp,
+    proximity: Float,
     isVertical: Boolean,
     onMeasureCenter: (Offset) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
-    val sizeSpan = (magnifiedSize - baseSize).coerceAtLeast(1.dp)
-    val liftPx = with(density) { 4.dp.toPx() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
-    val animatedSize by animateDpAsState(
-        targetValue = targetSize,
+    val animatedProximity by animateFloatAsState(
+        targetValue = proximity,
         animationSpec = spring(
             dampingRatio = 0.65f,
-            stiffness = 360f,
+            stiffness = 380f,
         ),
-        label = "dock_icon_size_${item.key}",
+        label = "dock_proximity_${item.key}",
     )
 
-    val liftFraction by animateFloatAsState(
-        targetValue = ((targetSize - baseSize) / sizeSpan).coerceIn(0f, 1f),
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.70f,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = 0.75f,
+            stiffness = 650f,
         ),
-        label = "dock_icon_lift_${item.key}",
+        label = "dock_press_${item.key}",
     )
 
+    val slotWidth by animateDpAsState(
+        targetValue = if (isVertical) {
+            SIDE_SLOT_WIDTH
+        } else {
+            BOTTOM_SLOT_BASE_WIDTH + BOTTOM_SLOT_EXPAND_EXTRA * proximity
+        },
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = 380f,
+        ),
+        label = "dock_slot_w_${item.key}",
+    )
+
+    val slotHeight by animateDpAsState(
+        targetValue = if (isVertical) {
+            SIDE_SLOT_BASE_HEIGHT + SIDE_SLOT_EXPAND_EXTRA * proximity
+        } else {
+            54.5.dp
+        },
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = 380f,
+        ),
+        label = "dock_slot_h_${item.key}",
+    )
+
+    // Centered circular/pill highlight strictly aligned behind the icon (never overlapping the label)
+    val hoverAlpha = (animatedProximity * 0.08f).coerceIn(0f, 0.08f)
+    val targetPillColor = when {
+        item.isSelected -> cs.primaryContainer
+        hoverAlpha > 0.004f -> cs.onSurface.copy(alpha = hoverAlpha)
+        else -> Color.Transparent
+    }
     val pillColor by animateColorAsState(
-        targetValue = if (item.isSelected) cs.primaryContainer else Color.Transparent,
-        animationSpec = tween(180),
+        targetValue = targetPillColor,
+        animationSpec = tween(140),
         label = "dock_pill_color_${item.key}",
     )
     val iconTint by animateColorAsState(
         targetValue = if (item.isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "dock_icon_tint_${item.key}",
     )
     val labelColor by animateColorAsState(
         targetValue = if (item.isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "dock_label_color_${item.key}",
     )
 
-    val glyphSize = (animatedSize.value * 0.48f).coerceIn(20f, 30f).dp
-    val circleSize = (animatedSize - 4.dp).coerceAtLeast(36.dp)
+    // Scale upward from the icon's bottom-center on the horizontal dock so it never crowds the label
+    val iconScale = (1f + (MAX_MAGNIFICATION_SCALE - 1f) * animatedProximity) * pressScale
+    val transformOrigin = if (isVertical) {
+        TransformOrigin(0.5f, 0.5f)
+    } else {
+        TransformOrigin(0.5f, 1.0f)
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = if (isVertical) Arrangement.Center else Arrangement.Bottom,
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            .then(
+                if (isVertical) {
+                    Modifier.width(SIDE_SLOT_WIDTH - 12.dp).height(slotHeight)
+                } else {
+                    Modifier.width(slotWidth).heightIn(min = 54.5.dp)
+                }
+            )
             .onGloballyPositioned { coords ->
                 onMeasureCenter(coords.boundsInRoot().center)
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = false, radius = 32.dp),
+                indication = null,
                 role = Role.Tab,
                 onClick = item.onClick,
             )
@@ -366,30 +411,21 @@ private fun DockIconSlot(
                 this.contentDescription = item.label
                 this.selected = item.isSelected
             }
-            .padding(horizontal = 4.dp)
             .testTag(item.testTag),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(
-                    width = if (isVertical) baseSize else animatedSize,
-                    height = animatedSize,
-                )
+                .size(width = ICON_CONTAINER_WIDTH, height = ICON_CONTAINER_HEIGHT)
                 .graphicsLayer {
-                    if (isVertical) {
-                        translationX = liftFraction * liftPx
-                        val scale = (animatedSize / baseSize).coerceIn(0.95f, 1.55f)
-                        scaleX = scale
-                        scaleY = scale
-                    } else {
-                        translationY = -liftFraction * liftPx
-                    }
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    this.transformOrigin = transformOrigin
                 },
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (isVertical) (baseSize - 4.dp).coerceAtLeast(36.dp) else circleSize)
+                    .size(width = ICON_CIRCLE_BASE_WIDTH, height = ICON_CIRCLE_BASE_HEIGHT)
                     .clip(CircleShape)
                     .background(pillColor),
             )
@@ -397,23 +433,26 @@ private fun DockIconSlot(
                 imageVector = if (item.isSelected) item.selectedIcon else item.unselectedIcon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(if (isVertical) 20.dp else glyphSize),
+                modifier = Modifier.size(ICON_GLYPH_SIZE),
             )
         }
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = item.label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.sp,
                 fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 lineHeight = 13.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .width(12.dp)
+                .width(14.dp)
                 .height(2.5.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(if (item.isSelected) cs.primary else Color.Transparent),
