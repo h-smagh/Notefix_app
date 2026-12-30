@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.NoteBlock
+import com.example.notefix.engine.parseTableCellLine
+import com.example.notefix.engine.splitSpansIntoLines
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.LoraFamily
@@ -314,23 +316,16 @@ private fun PreviewTable(block: NoteBlock.Table) {
                     ) {
                         for (c in 0 until columnCount) {
                             val spans = row.getOrNull(c).orEmpty()
-                            val annotated = remember(spans, cs.onSurface, colors.codeBg) {
-                                buildSpannedText(spans, cs.onSurface, colors.codeBg)
-                            }
-                            Text(
-                                text = annotated,
+                            TableCellContent(
+                                spans = spans,
+                                strongColor = cs.onSurface,
+                                codeBg = colors.codeBg,
+                                bodyColor = colors.textBody,
                                 modifier = (if (fitsInContainer) {
                                     Modifier.weight(colWidths[c].value.coerceAtLeast(1f))
                                 } else {
                                     Modifier.width(colWidths[c])
                                 }).padding(horizontal = 12.dp, vertical = 9.dp),
-                                style = TextStyle(
-                                    fontFamily = PlusJakartaSansFamily,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.5.sp,
-                                    color = colors.textBody,
-                                    fontFeatureSettings = "tnum",
-                                ),
                             )
                         }
                     }
@@ -338,6 +333,93 @@ private fun PreviewTable(block: NoteBlock.Table) {
                         HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableCellContent(
+    spans: List<InlineSpan>,
+    strongColor: Color,
+    codeBg: Color,
+    bodyColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val parsedLines = remember(spans) {
+        splitSpansIntoLines(spans).map(::parseTableCellLine)
+    }
+    val hasListLine = remember(parsedLines) { parsedLines.any { it.marker != null } }
+
+    if (!hasListLine) {
+        val annotated = remember(spans, strongColor, codeBg) {
+            buildSpannedText(spans, strongColor, codeBg)
+        }
+        Text(
+            text = annotated,
+            modifier = modifier,
+            style = TextStyle(
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 13.sp,
+                lineHeight = 18.5.sp,
+                color = bodyColor,
+                fontFeatureSettings = "tnum",
+            ),
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        parsedLines.forEach { line ->
+            val marker = line.marker
+            val bodyAnnotated = remember(line.bodySpans, strongColor, codeBg) {
+                buildSpannedText(line.bodySpans, strongColor, codeBg)
+            }
+            if (marker != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = (line.depth * 14).dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = marker,
+                        modifier = Modifier.width(if (line.isOrdered) 18.dp else 12.dp),
+                        style = TextStyle(
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = strongColor,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                    Text(
+                        text = bodyAnnotated,
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(
+                            fontFamily = PlusJakartaSansFamily,
+                            fontSize = 13.sp,
+                            lineHeight = 18.5.sp,
+                            color = bodyColor,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                }
+            } else {
+                Text(
+                    text = bodyAnnotated,
+                    style = TextStyle(
+                        fontFamily = PlusJakartaSansFamily,
+                        fontSize = 13.sp,
+                        lineHeight = 18.5.sp,
+                        color = bodyColor,
+                        fontFeatureSettings = "tnum",
+                    ),
+                )
             }
         }
     }

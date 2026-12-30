@@ -18,6 +18,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.LeadingMarginSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
@@ -27,6 +28,8 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.NoteBlock
+import com.example.notefix.engine.parseTableCellLine
+import com.example.notefix.engine.splitSpansIntoLines
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1134,7 +1137,7 @@ object NoteExporter {
                         (0 until colCount).map { c ->
                             val cellW = max(1, (colWidths[c] - padH * 2f).toInt())
                             val spans = row.getOrNull(c).orEmpty()
-                            val spanned = buildSpanned(spans, fonts, palette, palette.boldColor)
+                            val spanned = buildTableCellSpanned(spans, fonts, palette, palette.boldColor, cellPaint, scale)
                             makeStaticLayout(spanned, cellPaint, cellW, bodyAlign, lineMult = 1.18f)
                         }
                     }
@@ -1442,6 +1445,48 @@ object NoteExporter {
                 ssb.setSpan(FakeBoldSpan(strongColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             } else if (span.italic) {
                 ssb.setSpan(StyleSpan(Typeface.ITALIC), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        return ssb
+    }
+
+    private fun buildTableCellSpanned(
+        spans: List<InlineSpan>,
+        fonts: Fonts,
+        palette: PaperPalette,
+        strongColor: Int,
+        paint: TextPaint,
+        scale: Float,
+    ): CharSequence {
+        val parsedLines = splitSpansIntoLines(spans).map(::parseTableCellLine)
+        if (parsedLines.none { it.marker != null }) {
+            return buildSpanned(spans, fonts, palette, strongColor)
+        }
+        val ssb = SpannableStringBuilder()
+        parsedLines.forEachIndexed { idx, line ->
+            val paraStart = ssb.length
+            val marker = line.marker
+            if (marker != null) {
+                val prefix = "$marker "
+                ssb.append(prefix)
+                ssb.setSpan(StyleSpan(Typeface.BOLD), paraStart, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                ssb.setSpan(FakeBoldSpan(strongColor), paraStart, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val body = buildSpanned(line.bodySpans, fonts, palette, strongColor)
+                ssb.append(body)
+                val paraEnd = ssb.length
+                val firstMargin = (line.depth * 11f * scale).toInt()
+                val markerW = paint.measureText(prefix).toInt().coerceAtLeast((8f * scale).toInt())
+                ssb.setSpan(
+                    LeadingMarginSpan.Standard(firstMargin, firstMargin + markerW),
+                    paraStart,
+                    paraEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            } else {
+                ssb.append(buildSpanned(line.bodySpans, fonts, palette, strongColor))
+            }
+            if (idx < parsedLines.lastIndex) {
+                ssb.append('\n')
             }
         }
         return ssb

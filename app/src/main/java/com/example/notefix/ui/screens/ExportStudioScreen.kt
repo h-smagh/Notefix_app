@@ -91,6 +91,7 @@ import com.example.notefix.data.ExportPaperStyle
 import com.example.notefix.data.ExportTextSize
 import com.example.notefix.data.NoteExporter
 import com.example.notefix.engine.NoteBlock
+import com.example.notefix.ui.components.MagnifierLensBox
 import com.example.notefix.ui.theme.CinzelFamily
 import com.example.notefix.ui.theme.DmSansFamily
 import com.example.notefix.ui.theme.InterFamily
@@ -131,6 +132,7 @@ fun ExportStudioScreen(
     var previewPages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var pngPreview by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(false) }
+    var isTouchLensActive by remember { mutableStateOf(false) }
 
     val isPagedMode = config.format == ExportFormat.PDF ||
         (config.format == ExportFormat.PNG && config.imageLayout == ExportImageLayout.PAGED_CARDS)
@@ -156,7 +158,7 @@ fun ExportStudioScreen(
                     blocks = blocks,
                     title = documentTitle,
                     config = config,
-                    previewWidthPx = 700,
+                    previewWidthPx = 1000,
                     counterPrefix = counterLabel,
                 )
             }
@@ -170,7 +172,7 @@ fun ExportStudioScreen(
                     blocks = blocks,
                     title = documentTitle,
                     config = config,
-                    targetWidth = 700,
+                    targetWidth = 1000,
                 )
             }
             val old = pngPreview
@@ -348,6 +350,7 @@ fun ExportStudioScreen(
                                     if (previewPages.isNotEmpty()) {
                                         HorizontalPager(
                                             state = pagerState,
+                                            userScrollEnabled = !isTouchLensActive,
                                             modifier = Modifier.fillMaxSize(),
                                         ) { pageIdx ->
                                             val bmp = previewPages.getOrNull(pageIdx)
@@ -356,17 +359,28 @@ fun ExportStudioScreen(
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 if (bmp != null && !bmp.isRecycled) {
-                                                    Image(
-                                                        bitmap = bmp.asImageBitmap(),
-                                                        contentDescription = "$counterLabel ${pageIdx + 1} preview",
-                                                        contentScale = ContentScale.Fit,
+                                                    MagnifierLensBox(
+                                                        zoomFactor = 1.3f,
+                                                        lensSize = 170.dp,
+                                                        durationMillis = 110,
+                                                        touchRequiresLongPress = true,
+                                                        backdropColor = cs.surfaceVariant,
+                                                        ariaLabel = "$counterLabel ${pageIdx + 1} zoom lens",
+                                                        onTouchLensActiveChange = { isTouchLensActive = it },
                                                         modifier = Modifier
                                                             .height(302.dp)
                                                             .aspectRatio(aspect)
                                                             .shadow(10.dp, RoundedCornerShape(10.dp))
                                                             .clip(RoundedCornerShape(10.dp))
                                                             .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
-                                                    )
+                                                    ) {
+                                                        Image(
+                                                            bitmap = bmp.asImageBitmap(),
+                                                            contentDescription = "$counterLabel ${pageIdx + 1} preview",
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -458,16 +472,28 @@ fun ExportStudioScreen(
                                 ) {
                                     val bmp = pngPreview
                                     if (bmp != null && !bmp.isRecycled) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = stringResource(R.string.cd_image_preview),
-                                            contentScale = ContentScale.Fit,
+                                        val pngAspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
+                                        MagnifierLensBox(
+                                            zoomFactor = 1.3f,
+                                            lensSize = 170.dp,
+                                            durationMillis = 110,
+                                            touchRequiresLongPress = false,
+                                            backdropColor = cs.surfaceVariant,
+                                            ariaLabel = "PNG preview zoom lens",
                                             modifier = Modifier
                                                 .height(302.dp)
+                                                .aspectRatio(pngAspect)
                                                 .shadow(10.dp, RoundedCornerShape(10.dp))
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
-                                        )
+                                        ) {
+                                            Image(
+                                                bitmap = bmp.asImageBitmap(),
+                                                contentDescription = stringResource(R.string.cd_image_preview),
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     } else {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(28.dp),

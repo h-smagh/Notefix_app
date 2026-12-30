@@ -13,7 +13,7 @@ object LatexFixer {
     private const val S_BR = "\u0001BR\u0002"
 
     private val SENTINEL_REGEX = Regex("\u0001(?:(?:/?(?:SUP|SUB|B|I))|BR)\u0002")
-    private val HTML_BR_REGEX = Regex("[ \\t]*<br\\s*/?>[ \\t]*", RegexOption.IGNORE_CASE)
+    private val HTML_BR_REGEX = Regex("[ \\t]*<br\\s*/?>([ \\t]*)", RegexOption.IGNORE_CASE)
     private val CMD_REGEX = Regex("^([a-zA-Z]+)")
     private val SINGLE_CMD_REGEX = Regex("^\\\\([a-zA-Z]+|[^a-zA-Z])")
     private val GREEK_NEXT_SINGLE_REGEX = Regex("^[A-Za-z](?:\\b|_|\\^|\\s|$|[^a-zA-Z])")
@@ -471,18 +471,25 @@ object LatexFixer {
     private fun stripSentinels(text: String): String = text.replace(SENTINEL_REGEX, "")
 
     private fun replaceHtmlBreaksOutsideCode(text: String): String {
+        val replaceBr: (String) -> String = { segment ->
+            HTML_BR_REGEX.replace(segment) { m ->
+                val after = m.groupValues[1]
+                val colCount = after.replace("\t", "  ").length
+                if (colCount >= 2) "$S_BR$after" else S_BR
+            }
+        }
         val matches = INLINE_CODE_REGEX.findAll(text).toList()
-        if (matches.isEmpty()) return HTML_BR_REGEX.replace(text, S_BR)
+        if (matches.isEmpty()) return replaceBr(text)
         val sb = StringBuilder()
         var cursor = 0
         for (match in matches) {
             val before = text.substring(cursor, match.range.first)
-            sb.append(HTML_BR_REGEX.replace(before, S_BR))
+            sb.append(replaceBr(before))
             sb.append(match.value)
             cursor = match.range.last + 1
         }
         if (cursor < text.length) {
-            sb.append(HTML_BR_REGEX.replace(text.substring(cursor), S_BR))
+            sb.append(replaceBr(text.substring(cursor)))
         }
         return sb.toString()
     }
