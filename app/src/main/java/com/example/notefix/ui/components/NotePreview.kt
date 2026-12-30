@@ -113,9 +113,9 @@ fun NotePreview(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(colors.mathBlockBg)
-                            .border(1.dp, cs.outline, RoundedCornerShape(10.dp))
+                            .border(1.dp, cs.outline, RoundedCornerShape(12.dp))
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         contentAlignment = Alignment.Center,
@@ -146,9 +146,9 @@ fun NotePreview(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
+                                .width(3.5.dp)
                                 .fillMaxHeight()
-                                .background(cs.primary.copy(alpha = 0.55f)),
+                                .background(cs.primary.copy(alpha = 0.72f)),
                         )
                         Text(
                             text = annotated,

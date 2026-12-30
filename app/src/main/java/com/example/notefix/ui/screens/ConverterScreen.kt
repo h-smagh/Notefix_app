@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -239,12 +240,13 @@ private fun InputEditorPane(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Surface(
         modifier = modifier,
         shape = shape,
         color = cs.surface,
+        shadowElevation = 2.dp,
         border = BorderStroke(1.dp, cs.outline),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -373,7 +375,7 @@ private fun OutputViewerPane(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     val isPreview = state.outputViewMode == OutputViewMode.PREVIEW
     val isPlain = !isPreview && state.options.outputMode != OutputMode.RICHTEXT
     val isHtml = !isPreview && state.options.outputMode == OutputMode.RICHTEXT
@@ -382,6 +384,7 @@ private fun OutputViewerPane(
         modifier = modifier,
         shape = shape,
         color = cs.surface,
+        shadowElevation = 2.dp,
         border = BorderStroke(1.dp, cs.outline),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -449,7 +452,7 @@ private fun OutputViewerPane(
                         imageVector = if (plainCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.copy_plain),
                         modifier = Modifier.size(18.dp),
-                        tint = if (plainCopied) cs.primary else if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
+                        tint = if (plainCopied) colors.success else if (state.hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
                     )
                 }
             }
@@ -467,7 +470,7 @@ private fun OutputViewerPane(
                 ) {
                     OutlinedButton(
                         onClick = onOpenEditor,
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, cs.outline),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
@@ -492,10 +495,10 @@ private fun OutputViewerPane(
                     }
                     Button(
                         onClick = onOpenExportStudio,
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer,
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
@@ -554,15 +557,23 @@ private fun OutputViewerPane(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(34.dp),
-                            tint = colors.textMuted,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(cs.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                                tint = cs.primary,
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.empty_output_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                             textAlign = TextAlign.Center,
                         )
@@ -675,19 +686,45 @@ private fun StatsBar(state: NoteFixUiState) {
         OutputMode.MARKDOWN -> stringResource(R.string.hint_markdown)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = summary,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFeatureSettings = "tnum",
-            ),
-            color = colors.textMuted,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (items.isNotEmpty()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { stat ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Text(
+                            text = stat,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+                color = colors.textMuted,
+            )
+        }
         if (state.hasContent) {
             Text(
                 text = modeHint,
                 style = MaterialTheme.typography.labelSmall,
-                color = colors.textMuted.copy(alpha = 0.85f),
+                color = colors.textMuted.copy(alpha = 0.9f),
             )
         }
     }

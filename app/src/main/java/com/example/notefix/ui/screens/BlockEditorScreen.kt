@@ -112,6 +112,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -164,6 +165,8 @@ import com.example.notefix.ui.components.QuickBlockGlyphForKind
 import com.example.notefix.ui.components.SymbolPickerSheet
 import com.example.notefix.ui.components.quickBlockTitleRes
 import com.example.notefix.ui.components.rememberBlockEditorDraftState
+import com.example.notefix.ui.components.rememberShineBorderProgress
+import com.example.notefix.ui.components.shineBorder
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.SourceSerifMathFamily
 import kotlinx.coroutines.delay
@@ -227,6 +230,7 @@ fun BlockEditorScreen(
     val focusManager = LocalFocusManager.current
     val titleFocusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
+    val shineProgress = rememberShineBorderProgress()
     val edgeThresholdPx = with(density) { 56.dp.toPx() }
     val scrollStepPx = with(density) { 12.dp.toPx() }
 
@@ -1557,6 +1561,7 @@ fun BlockEditorScreen(
                                 showDragHandle = !selectionMode && !isEditing && items.size > 1,
                                 dragHandleModifier = dragHandleModifier,
                                 convertHoverKind = convertHoverKind,
+                                shineProgress = { shineProgress.value },
                                 onToggleSelect = { onToggleSelect(item.id) },
                                 onStartEdit = {
                                     if (item.kind != EditableItemKind.DIVIDER && editingItemId != item.id) {
@@ -2033,6 +2038,7 @@ private fun EditableBlockCard(
     showDragHandle: Boolean,
     dragHandleModifier: Modifier,
     convertHoverKind: EditableItemKind?,
+    shineProgress: () -> Float,
     onToggleSelect: () -> Unit,
     onStartEdit: () -> Unit,
     onCommitEdit: (EditableItemKind, List<NoteBlock>) -> Unit,
@@ -2088,16 +2094,39 @@ private fun EditableBlockCard(
         else -> cs.onSurfaceVariant
     }
 
+    val isDarkMode = cs.background.luminance() < 0.5f
+    val shineColor = if (isDarkMode) Color.White else Color.Black
+    val isActiveBlock = isConvertTarget || isDragging || isEditing || isHighlighted || (selectionMode && item.selected)
+    val shineWidth = if (isActiveBlock) 1.8.dp else 1.25.dp
+    val shineAlpha = when {
+        isActiveBlock && isDarkMode -> 0.96f
+        isActiveBlock -> 0.85f
+        isDarkMode -> 0.56f
+        else -> 0.42f
+    }
+    val blockPhase = remember(item.id) {
+        ((item.id.hashCode() and 0x7FFF) % 360) / 360f
+    }
+
     Surface(
-        modifier = modifier.then(
-            if (selectionMode) {
-                Modifier
-                    .clip(shape)
-                    .clickable(onClick = onToggleSelect)
-            } else {
-                Modifier
-            }
-        ),
+        modifier = modifier
+            .then(
+                if (selectionMode) {
+                    Modifier
+                        .clip(shape)
+                        .clickable(onClick = onToggleSelect)
+                } else {
+                    Modifier
+                }
+            )
+            .shineBorder(
+                progress = shineProgress,
+                shineColor = shineColor,
+                cornerRadius = 12.dp,
+                borderWidth = shineWidth,
+                phaseOffset = blockPhase,
+                maxAlpha = shineAlpha,
+            ),
         shape = shape,
         color = cardColor,
         tonalElevation = if (isEditing) 2.dp else 0.dp,

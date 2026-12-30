@@ -25,6 +25,8 @@ data class NoteFixExtraColors(
     val textMuted: Color,
     val danger: Color,
     val dangerContainer: Color,
+    val success: Color,
+    val successContainer: Color,
 )
 
 private val LightExtraColors = NoteFixExtraColors(
@@ -32,13 +34,15 @@ private val LightExtraColors = NoteFixExtraColors(
     bgTop = LightBg,
     bgBottom = LightBgGradientBottom,
     mathBlockBg = LightMathBlockBg,
-    codeBg = LightMathBlockBg,
+    codeBg = Ink100,
     borderSubtle = LightBorderSubtle,
     segmentActive = LightSurface,
     textBody = LightTextBody,
     textMuted = LightTextMuted,
     danger = LightDanger,
     dangerContainer = LightDangerContainer,
+    success = LightSuccess,
+    successContainer = LightSuccessContainer,
 )
 
 private val DarkExtraColors = NoteFixExtraColors(
@@ -53,17 +57,21 @@ private val DarkExtraColors = NoteFixExtraColors(
     textMuted = DarkTextMuted,
     danger = DarkDanger,
     dangerContainer = DarkDangerContainer,
+    success = DarkSuccess,
+    successContainer = DarkSuccessContainer,
 )
 
 val LocalNoteFixColors = staticCompositionLocalOf { LightExtraColors }
 
 private val LightColorScheme = lightColorScheme(
-    primary = Slate900,
+    primary = Ink950,
     onPrimary = Color.White,
-    primaryContainer = Slate100,
-    onPrimaryContainer = Slate900,
-    secondary = Slate600,
+    primaryContainer = Ink150,
+    onPrimaryContainer = Ink950,
+    secondary = Ink700,
     onSecondary = Color.White,
+    secondaryContainer = Ink100,
+    onSecondaryContainer = Ink900,
     background = LightBg,
     onBackground = LightTextPrimary,
     surface = LightSurface,
@@ -73,6 +81,7 @@ private val LightColorScheme = lightColorScheme(
     outline = LightBorder,
     outlineVariant = LightBorderSubtle,
     error = LightDanger,
+    onError = Color.White,
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -82,6 +91,8 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = DarkOnPrimaryContainer,
     secondary = DarkSecondary,
     onSecondary = DarkBg,
+    secondaryContainer = DarkSurfaceElevated,
+    onSecondaryContainer = DarkTextPrimary,
     background = DarkBg,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,
@@ -91,12 +102,13 @@ private val DarkColorScheme = darkColorScheme(
     outline = DarkBorder,
     outlineVariant = DarkBorderSubtle,
     error = DarkDanger,
+    onError = DarkBg,
 )
 
 private val NoteFixShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
 )
 
 @Composable

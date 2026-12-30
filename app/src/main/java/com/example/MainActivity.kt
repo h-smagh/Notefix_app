@@ -467,12 +467,20 @@ private fun NoteFixApp(
         return
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(colors.bgTop, colors.bgBottom),
+                )
+            ),
+    ) {
         val useRail = maxWidth >= 760.dp
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = cs.background,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
@@ -490,10 +498,10 @@ private fun NoteFixApp(
                         expanded = isNotesTab,
                         containerColor = cs.primary,
                         contentColor = cs.onPrimary,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 2.dp,
-                            pressedElevation = 4.dp,
+                            defaultElevation = 4.dp,
+                            pressedElevation = 6.dp,
                         ),
                         icon = {
                             Icon(
@@ -550,11 +558,6 @@ private fun NoteFixApp(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(colors.bgTop, colors.bgBottom),
-                        )
-                    )
                     .padding(innerPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -578,12 +581,7 @@ private fun NoteFixApp(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                colors = listOf(colors.bgTop, colors.bgBottom),
-                            )
-                        ),
+                        .fillMaxHeight(),
                 ) {
                     Crossfade(
                         targetState = state.currentTab,

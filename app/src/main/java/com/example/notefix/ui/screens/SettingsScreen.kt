@@ -1,6 +1,7 @@
 package com.example.notefix.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -94,14 +96,15 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_section_conversion),
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 2.dp),
+                    color = colors.textMuted,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = cs.surface,
+                    shadowElevation = 1.5.dp,
                     border = BorderStroke(1.dp, cs.outline),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -156,14 +159,15 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_section_appearance),
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 2.dp),
+                    color = colors.textMuted,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = cs.surface,
+                    shadowElevation = 1.5.dp,
                     border = BorderStroke(1.dp, cs.outline),
                 ) {
                     SettingToggleRow(
@@ -243,12 +247,20 @@ private fun SettingToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-            tint = if (checked) cs.primary else colors.textMuted,
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (checked) cs.primaryContainer else cs.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = if (checked) cs.primary else colors.textMuted,
+            )
+        }
 
         Column(
             modifier = Modifier.weight(1f),

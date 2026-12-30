@@ -232,7 +232,7 @@ fun PersonalNotesScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = cs.primary,
                                 unfocusedBorderColor = cs.outline,
@@ -496,11 +496,12 @@ private fun PersonalNoteCard(
 
     Surface(
         onClick = onOpen,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = cs.surface,
+        shadowElevation = if (note.pinned) 2.5.dp else 1.5.dp,
         border = BorderStroke(
             1.dp,
-            if (note.pinned) cs.primary.copy(alpha = 0.32f) else cs.outline,
+            if (note.pinned) cs.primary.copy(alpha = 0.42f) else cs.outline,
         ),
         modifier = modifier.testTag("note_card_${note.id}"),
     ) {
@@ -733,8 +734,9 @@ private fun NotesEmptyState(
     val colors = LocalNoteFixColors.current
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = cs.surface,
+        shadowElevation = 2.dp,
         border = BorderStroke(1.dp, cs.outline),
         modifier = modifier,
     ) {
@@ -747,15 +749,15 @@ private fun NotesEmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(58.dp)
                     .clip(CircleShape)
-                    .background(cs.surfaceVariant),
+                    .background(cs.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Description,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = cs.primary,
                     modifier = Modifier.size(26.dp),
                 )
             }

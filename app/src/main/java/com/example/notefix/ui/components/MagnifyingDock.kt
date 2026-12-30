@@ -122,8 +122,8 @@ fun MagnifyingBottomDock(
             Surface(
                 shape = dockShape,
                 color = colors.headerSurface,
-                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.78f)),
-                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.85f)),
+                shadowElevation = 8.dp,
                 tonalElevation = 0.dp,
                 modifier = Modifier
                     .matchParentSize()
@@ -220,8 +220,8 @@ fun MagnifyingSideDock(
             Surface(
                 shape = dockShape,
                 color = colors.headerSurface,
-                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.78f)),
-                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.85f)),
+                shadowElevation = 8.dp,
                 tonalElevation = 0.dp,
                 modifier = Modifier.matchParentSize(),
             ) {}
@@ -353,10 +353,10 @@ private fun DockIconSlot(
     )
 
     // Centered circular highlight strictly behind the icon (never overlapping the label)
-    val hoverAlpha = (animatedProximity * 0.08f).coerceIn(0f, 0.08f)
+    val hoverAlpha = (animatedProximity * 0.09f).coerceIn(0f, 0.09f)
     val targetCircleColor = when {
         item.isSelected -> cs.primaryContainer
-        hoverAlpha > 0.004f -> cs.onSurface.copy(alpha = hoverAlpha)
+        hoverAlpha > 0.004f -> cs.primary.copy(alpha = hoverAlpha)
         else -> Color.Transparent
     }
     val circleColor by animateColorAsState(
@@ -365,7 +365,7 @@ private fun DockIconSlot(
         label = "dock_circle_color_${item.key}",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (item.isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+        targetValue = if (item.isSelected) cs.primary else cs.onSurfaceVariant,
         animationSpec = tween(130),
         label = "dock_icon_tint_${item.key}",
     )
