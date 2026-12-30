@@ -40,15 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -543,8 +537,7 @@ private fun NoteFixApp(
                         DockItemSpec(
                             key = item.tab.name,
                             label = stringResource(item.labelRes),
-                            selectedIcon = item.selectedIcon,
-                            unselectedIcon = item.unselectedIcon,
+                            iconRes = item.iconRes,
                             isSelected = state.currentTab == item.tab,
                             testTag = "nav_${item.tab.name.lowercase()}",
                             onClick = { viewModel.selectTab(item.tab) },
@@ -570,8 +563,7 @@ private fun NoteFixApp(
                         DockItemSpec(
                             key = item.tab.name,
                             label = stringResource(item.labelRes),
-                            selectedIcon = item.selectedIcon,
-                            unselectedIcon = item.unselectedIcon,
+                            iconRes = item.iconRes,
                             isSelected = state.currentTab == item.tab,
                             testTag = "rail_${item.tab.name.lowercase()}",
                             onClick = { viewModel.selectTab(item.tab) },
@@ -773,27 +765,23 @@ private fun NoteFixTopBar(
 private data class NavItemSpec(
     val tab: AppTab,
     val labelRes: Int,
-    val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    val unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    val iconRes: Int,
 )
 
 private val NavItems = listOf(
     NavItemSpec(
         tab = AppTab.CONVERTER,
         labelRes = R.string.nav_converter,
-        selectedIcon = Icons.Filled.Home,
-        unselectedIcon = Icons.Outlined.Home,
+        iconRes = R.drawable.ic_dock_home,
     ),
     NavItemSpec(
         tab = AppTab.NOTES,
         labelRes = R.string.nav_notes,
-        selectedIcon = Icons.Filled.EditNote,
-        unselectedIcon = Icons.Outlined.EditNote,
+        iconRes = R.drawable.ic_dock_notes,
     ),
     NavItemSpec(
         tab = AppTab.SETTINGS,
         labelRes = R.string.nav_settings,
-        selectedIcon = Icons.Filled.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
+        iconRes = R.drawable.ic_dock_settings,
     ),
 )

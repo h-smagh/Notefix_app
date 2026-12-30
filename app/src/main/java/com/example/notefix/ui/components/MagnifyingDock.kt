@@ -1,5 +1,6 @@
 package com.example.notefix.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +45,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -71,8 +72,7 @@ import kotlin.math.abs
 data class DockItemSpec(
     val key: String,
     val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
+    @param:DrawableRes val iconRes: Int,
     val isSelected: Boolean,
     val testTag: String,
     val onClick: () -> Unit,
@@ -81,20 +81,17 @@ data class DockItemSpec(
 private val BOTTOM_PILL_HEIGHT = 68.dp
 private val BOTTOM_SLOT_BASE_WIDTH = 66.dp
 private val BOTTOM_SLOT_EXPAND_EXTRA = 12.dp
-private val SIDE_SLOT_WIDTH = 76.dp
+private val SIDE_PILL_WIDTH = 76.dp
 private val SIDE_SLOT_BASE_HEIGHT = 56.dp
-private val SIDE_SLOT_EXPAND_EXTRA = 10.dp
-private val ICON_CONTAINER_WIDTH = 44.dp
-private val ICON_CONTAINER_HEIGHT = 32.dp
-private val ICON_CIRCLE_BASE_WIDTH = 42.dp
-private val ICON_CIRCLE_BASE_HEIGHT = 30.dp
+private val SIDE_SLOT_EXPAND_EXTRA = 12.dp
+private val ICON_CIRCLE_SIZE = 34.dp
 private val ICON_GLYPH_SIZE = 20.dp
-private val DEFAULT_DISTANCE_DP = 112f
+private const val DEFAULT_DISTANCE_DP = 112f
 private const val MAX_MAGNIFICATION_SCALE = 1.38f
 
 /**
- * Floating horizontal bottom dock with spring-driven proximity magnification
- * for both mouse/trackpad hover and touch press/drag gestures.
+ * Floating horizontal bottom dock with custom vector icons, tab labels, and
+ * elastic spring magnification for mouse/trackpad hover and touch gestures.
  */
 @Composable
 fun MagnifyingBottomDock(
@@ -106,7 +103,7 @@ fun MagnifyingBottomDock(
     val colors = LocalNoteFixColors.current
     val density = LocalDensity.current
     val distancePx = with(density) { iconDistance.toPx() }
-    val dockShape = RoundedCornerShape(24.dp)
+    val dockShape = RoundedCornerShape(22.dp)
 
     var dockOriginX by remember { mutableFloatStateOf(0f) }
     var pointerRootX by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -121,7 +118,7 @@ fun MagnifyingBottomDock(
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
             // Opaque rounded pill with steady height so shadows stay strictly outside
-            // and magnified icons rise cleanly above the top edge
+            // and magnified icons pop smoothly above the top edge
             Surface(
                 shape = dockShape,
                 color = colors.headerSurface,
@@ -168,7 +165,7 @@ fun MagnifyingBottomDock(
                             }
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
                 items.forEach { item ->
                     val proximity = computeProximity(
@@ -193,8 +190,8 @@ fun MagnifyingBottomDock(
 }
 
 /**
- * Floating vertical side dock for tablets/wide windows with matching
- * spring-driven proximity magnification along the Y axis.
+ * Floating vertical side dock for tablets/wide windows with matching custom
+ * vector icons, tab labels, and elastic spring magnification along the Y axis.
  */
 @Composable
 fun MagnifyingSideDock(
@@ -206,7 +203,7 @@ fun MagnifyingSideDock(
     val colors = LocalNoteFixColors.current
     val density = LocalDensity.current
     val distancePx = with(density) { iconDistance.toPx() }
-    val dockShape = RoundedCornerShape(24.dp)
+    val dockShape = RoundedCornerShape(22.dp)
 
     var dockOriginY by remember { mutableFloatStateOf(0f) }
     var pointerRootY by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -216,7 +213,7 @@ fun MagnifyingSideDock(
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
-            .width(SIDE_SLOT_WIDTH + 18.dp)
+            .width(SIDE_PILL_WIDTH + 18.dp)
             .padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -233,7 +230,7 @@ fun MagnifyingSideDock(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .width(SIDE_SLOT_WIDTH)
+                    .width(SIDE_PILL_WIDTH)
                     .onGloballyPositioned { coords ->
                         dockOriginY = coords.positionInRoot().y
                     }
@@ -331,7 +328,7 @@ private fun DockIconSlot(
 
     val slotWidth by animateDpAsState(
         targetValue = if (isVertical) {
-            SIDE_SLOT_WIDTH
+            SIDE_PILL_WIDTH - 12.dp
         } else {
             BOTTOM_SLOT_BASE_WIDTH + BOTTOM_SLOT_EXPAND_EXTRA * proximity
         },
@@ -346,7 +343,7 @@ private fun DockIconSlot(
         targetValue = if (isVertical) {
             SIDE_SLOT_BASE_HEIGHT + SIDE_SLOT_EXPAND_EXTRA * proximity
         } else {
-            49.dp
+            50.dp
         },
         animationSpec = spring(
             dampingRatio = 0.52f,
@@ -355,17 +352,17 @@ private fun DockIconSlot(
         label = "dock_slot_h_${item.key}",
     )
 
-    // Centered circular/pill highlight strictly aligned behind the icon (never overlapping the label)
+    // Centered circular highlight strictly behind the icon (never overlapping the label)
     val hoverAlpha = (animatedProximity * 0.08f).coerceIn(0f, 0.08f)
-    val targetPillColor = when {
+    val targetCircleColor = when {
         item.isSelected -> cs.primaryContainer
         hoverAlpha > 0.004f -> cs.onSurface.copy(alpha = hoverAlpha)
         else -> Color.Transparent
     }
-    val pillColor by animateColorAsState(
-        targetValue = targetPillColor,
+    val circleColor by animateColorAsState(
+        targetValue = targetCircleColor,
         animationSpec = tween(100),
-        label = "dock_pill_color_${item.key}",
+        label = "dock_circle_color_${item.key}",
     )
     val iconTint by animateColorAsState(
         targetValue = if (item.isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -378,7 +375,6 @@ private fun DockIconSlot(
         label = "dock_label_color_${item.key}",
     )
 
-    // Scale upward from the icon's bottom-center on the horizontal dock so it never crowds the label
     val iconScale = (1f + (MAX_MAGNIFICATION_SCALE - 1f) * animatedProximity) * pressScale
     val transformOrigin = if (isVertical) {
         TransformOrigin(0.5f, 0.5f)
@@ -393,9 +389,9 @@ private fun DockIconSlot(
             .minimumInteractiveComponentSize()
             .then(
                 if (isVertical) {
-                    Modifier.width(SIDE_SLOT_WIDTH - 12.dp).height(slotHeight)
+                    Modifier.width(SIDE_PILL_WIDTH - 12.dp).height(slotHeight)
                 } else {
-                    Modifier.width(slotWidth).heightIn(min = 49.dp)
+                    Modifier.width(slotWidth).heightIn(min = 50.dp)
                 }
             )
             .onGloballyPositioned { coords ->
@@ -416,27 +412,23 @@ private fun DockIconSlot(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = ICON_CONTAINER_WIDTH, height = ICON_CONTAINER_HEIGHT)
+                .size(ICON_CIRCLE_SIZE)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale
                     this.transformOrigin = transformOrigin
-                },
+                }
+                .clip(CircleShape)
+                .background(circleColor),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = ICON_CIRCLE_BASE_WIDTH, height = ICON_CIRCLE_BASE_HEIGHT)
-                    .clip(CircleShape)
-                    .background(pillColor),
-            )
             Icon(
-                imageVector = if (item.isSelected) item.selectedIcon else item.unselectedIcon,
+                painter = painterResource(id = item.iconRes),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(ICON_GLYPH_SIZE),
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = item.label,
             style = MaterialTheme.typography.labelSmall.copy(
