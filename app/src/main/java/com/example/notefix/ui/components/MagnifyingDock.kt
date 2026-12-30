@@ -78,11 +78,11 @@ data class DockItemSpec(
     val onClick: () -> Unit,
 )
 
-private val BOTTOM_PILL_HEIGHT = 72.dp
+private val BOTTOM_PILL_HEIGHT = 68.dp
 private val BOTTOM_SLOT_BASE_WIDTH = 66.dp
 private val BOTTOM_SLOT_EXPAND_EXTRA = 12.dp
 private val SIDE_SLOT_WIDTH = 76.dp
-private val SIDE_SLOT_BASE_HEIGHT = 60.dp
+private val SIDE_SLOT_BASE_HEIGHT = 56.dp
 private val SIDE_SLOT_EXPAND_EXTRA = 10.dp
 private val ICON_CONTAINER_WIDTH = 44.dp
 private val ICON_CONTAINER_HEIGHT = 32.dp
@@ -168,7 +168,7 @@ fun MagnifyingBottomDock(
                             }
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 items.forEach { item ->
                     val proximity = computeProximity(
@@ -314,17 +314,17 @@ private fun DockIconSlot(
     val animatedProximity by animateFloatAsState(
         targetValue = proximity,
         animationSpec = spring(
-            dampingRatio = 0.65f,
-            stiffness = 380f,
+            dampingRatio = 0.48f,
+            stiffness = 680f,
         ),
         label = "dock_proximity_${item.key}",
     )
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
+        targetValue = if (isPressed) 0.90f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.75f,
-            stiffness = 650f,
+            dampingRatio = 0.50f,
+            stiffness = 850f,
         ),
         label = "dock_press_${item.key}",
     )
@@ -336,8 +336,8 @@ private fun DockIconSlot(
             BOTTOM_SLOT_BASE_WIDTH + BOTTOM_SLOT_EXPAND_EXTRA * proximity
         },
         animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = 380f,
+            dampingRatio = 0.52f,
+            stiffness = 650f,
         ),
         label = "dock_slot_w_${item.key}",
     )
@@ -346,11 +346,11 @@ private fun DockIconSlot(
         targetValue = if (isVertical) {
             SIDE_SLOT_BASE_HEIGHT + SIDE_SLOT_EXPAND_EXTRA * proximity
         } else {
-            54.5.dp
+            49.dp
         },
         animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = 380f,
+            dampingRatio = 0.52f,
+            stiffness = 650f,
         ),
         label = "dock_slot_h_${item.key}",
     )
@@ -364,17 +364,17 @@ private fun DockIconSlot(
     }
     val pillColor by animateColorAsState(
         targetValue = targetPillColor,
-        animationSpec = tween(140),
+        animationSpec = tween(100),
         label = "dock_pill_color_${item.key}",
     )
     val iconTint by animateColorAsState(
         targetValue = if (item.isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        animationSpec = tween(160),
+        animationSpec = tween(130),
         label = "dock_icon_tint_${item.key}",
     )
     val labelColor by animateColorAsState(
         targetValue = if (item.isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        animationSpec = tween(160),
+        animationSpec = tween(130),
         label = "dock_label_color_${item.key}",
     )
 
@@ -395,7 +395,7 @@ private fun DockIconSlot(
                 if (isVertical) {
                     Modifier.width(SIDE_SLOT_WIDTH - 12.dp).height(slotHeight)
                 } else {
-                    Modifier.width(slotWidth).heightIn(min = 54.5.dp)
+                    Modifier.width(slotWidth).heightIn(min = 49.dp)
                 }
             )
             .onGloballyPositioned { coords ->
@@ -448,14 +448,6 @@ private fun DockIconSlot(
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .width(14.dp)
-                .height(2.5.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (item.isSelected) cs.primary else Color.Transparent),
         )
     }
 }
