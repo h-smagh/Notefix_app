@@ -102,6 +102,7 @@
     <string name="editor_block_hint">Type text, Markdown, or LaTeX…</string>
 
     <string name="studio_title">Export Studio</string>
+    <string name="studio_zoom_label">Zoom</string>
     <string name="studio_section_format">Destination</string>
     <string name="studio_section_image_layout">Image Layout</string>
     <string name="image_layout_cards">Paged Cards</string>

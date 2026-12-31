@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -79,6 +80,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -551,15 +554,23 @@ private fun OutputViewerPane(
 
     var menuExpanded by remember { mutableStateOf(false) }
 
+    val isDark = cs.surface.luminance() < 0.5f
+    val activeIndicatorColor = if (isDark) colors.successGlow else colors.success
+
     val badgeIconTint by animateColorAsState(
-        targetValue = if (state.hasContent) colors.successGlow else cs.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 260),
+        targetValue = if (state.hasContent) activeIndicatorColor else cs.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 240),
         label = "fixed_badge_tint",
     )
     val glowAlpha by animateFloatAsState(
         targetValue = if (state.hasContent) 1f else 0f,
-        animationSpec = tween(durationMillis = 320),
+        animationSpec = tween(durationMillis = 280),
         label = "fixed_badge_glow",
+    )
+    val dotScale by animateFloatAsState(
+        targetValue = if (state.hasContent) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
+        label = "fixed_badge_dot",
     )
 
     Surface(
@@ -585,38 +596,59 @@ private fun OutputViewerPane(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(cs.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(modifier = Modifier.size(32.dp)) {
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
-                                .drawBehind {
-                                    if (glowAlpha > 0.01f) {
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                colors = listOf(
-                                                    colors.successGlow.copy(alpha = 0.48f * glowAlpha),
-                                                    colors.successGlow.copy(alpha = 0.16f * glowAlpha),
-                                                    Color.Transparent,
-                                                ),
-                                                radius = size.maxDimension * 0.72f,
-                                            ),
-                                            radius = size.maxDimension * 0.72f,
-                                        )
-                                    }
-                                },
+                                .size(30.dp)
+                                .align(Alignment.Center)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(cs.surfaceVariant),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Description,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = badgeIconTint,
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .drawBehind {
+                                        if (glowAlpha > 0.01f) {
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        activeIndicatorColor.copy(alpha = 0.22f * glowAlpha),
+                                                        activeIndicatorColor.copy(alpha = 0.07f * glowAlpha),
+                                                        Color.Transparent,
+                                                    ),
+                                                    radius = size.maxDimension * 0.62f,
+                                                ),
+                                                radius = size.maxDimension * 0.62f,
+                                            )
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Description,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = badgeIconTint,
+                                )
+                            }
+                        }
+
+                        // Minimal precision status dot indicating ready fixed output
+                        if (dotScale > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .align(Alignment.TopEnd)
+                                    .graphicsLayer {
+                                        scaleX = dotScale
+                                        scaleY = dotScale
+                                    }
+                                    .clip(CircleShape)
+                                    .background(colors.headerSurface)
+                                    .padding(1.25.dp)
+                                    .clip(CircleShape)
+                                    .background(activeIndicatorColor),
                             )
                         }
                     }

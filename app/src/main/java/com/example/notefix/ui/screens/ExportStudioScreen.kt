@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
@@ -466,31 +467,17 @@ fun ExportStudioScreen(
                                         }
                                     }
                                     if (previewPages.isNotEmpty()) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = cs.surface.copy(alpha = 0.92f),
-                                            border = BorderStroke(1.dp, cs.outline),
+                                        StudioZoomPillButton(
+                                            onClick = {
+                                                lensState.dismissHover()
+                                                lensState.dismissTouch()
+                                                isTouchLensActive = false
+                                                showFullscreenPreview = true
+                                            },
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .padding(2.dp),
-                                        ) {
-                                            IconButton(
-                                                onClick = {
-                                                    lensState.dismissHover()
-                                                    lensState.dismissTouch()
-                                                    isTouchLensActive = false
-                                                    showFullscreenPreview = true
-                                                },
-                                                modifier = Modifier.testTag("studio_expand_preview_button"),
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_fit_screen),
-                                                    contentDescription = stringResource(R.string.cd_expand_preview),
-                                                    tint = cs.onSurface,
-                                                    modifier = Modifier.size(19.dp),
-                                                )
-                                            }
-                                        }
+                                                .padding(end = 2.dp),
+                                        )
                                     }
                                 }
 
@@ -617,31 +604,17 @@ fun ExportStudioScreen(
                                         }
                                     }
                                     if (pngPreview != null) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = cs.surface.copy(alpha = 0.92f),
-                                            border = BorderStroke(1.dp, cs.outline),
+                                        StudioZoomPillButton(
+                                            onClick = {
+                                                lensState.dismissHover()
+                                                lensState.dismissTouch()
+                                                isTouchLensActive = false
+                                                showFullscreenPreview = true
+                                            },
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .padding(2.dp),
-                                        ) {
-                                            IconButton(
-                                                onClick = {
-                                                    lensState.dismissHover()
-                                                    lensState.dismissTouch()
-                                                    isTouchLensActive = false
-                                                    showFullscreenPreview = true
-                                                },
-                                                modifier = Modifier.testTag("studio_expand_preview_button"),
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_fit_screen),
-                                                    contentDescription = stringResource(R.string.cd_expand_preview),
-                                                    tint = cs.onSurface,
-                                                    modifier = Modifier.size(19.dp),
-                                                )
-                                            }
-                                        }
+                                                .padding(end = 2.dp),
+                                        )
                                     }
                                 }
                                 Surface(
@@ -1085,6 +1058,51 @@ fun ExportStudioScreen(
             onDismiss = { showFullscreenPreview = false },
         )
     }
+    }
+}
+
+@Composable
+private fun StudioZoomPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick)
+            .testTag("studio_expand_preview_button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = cs.surface,
+            border = BorderStroke(1.dp, cs.outline),
+            shadowElevation = 1.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.OpenInFull,
+                    contentDescription = stringResource(R.string.cd_expand_preview),
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = stringResource(R.string.studio_zoom_label),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = cs.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

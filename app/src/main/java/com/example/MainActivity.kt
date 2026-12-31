@@ -75,7 +75,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.notefix.data.ClipboardHelper
@@ -83,9 +82,9 @@ import com.example.notefix.data.NoteExporter
 import com.example.notefix.ui.AppOverlay
 import com.example.notefix.ui.AppTab
 import com.example.notefix.ui.NoteFixViewModel
-import com.example.notefix.ui.components.DockItemSpec
-import com.example.notefix.ui.components.MagnifyingBottomDock
-import com.example.notefix.ui.components.MagnifyingSideDock
+import com.example.notefix.ui.components.DockDestination
+import com.example.notefix.ui.components.DockOrientation
+import com.example.notefix.ui.components.FloatingDock
 import com.example.notefix.ui.components.ThemeRevealController
 import com.example.notefix.ui.components.ThemeRevealHost
 import com.example.notefix.ui.screens.BlockEditorScreen
@@ -95,6 +94,8 @@ import com.example.notefix.ui.screens.PersonalNotesScreen
 import com.example.notefix.ui.screens.SettingsScreen
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.NoteFixTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -468,120 +469,111 @@ private fun NoteFixApp(
     }
 
     BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(colors.bgTop, colors.bgBottom),
-                )
-            ),
+        modifier = Modifier.fillMaxSize(),
     ) {
         val useRail = maxWidth >= 760.dp
+        val hazeState = remember { HazeState() }
+        val dockDestinations = NavItems.map { item ->
+            DockDestination(
+                id = item.tab.name.lowercase(),
+                label = stringResource(item.labelRes),
+                iconRes = item.iconRes,
+                selected = state.currentTab == item.tab,
+                onClick = { viewModel.selectTab(item.tab) },
+                testTag = if (useRail) {
+                    "rail_${item.tab.name.lowercase()}"
+                } else {
+                    "nav_${item.tab.name.lowercase()}"
+                },
+            )
+        }
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            floatingActionButton = {
-                AnimatedVisibility(
-                    visible = state.currentTab != AppTab.SETTINGS,
-                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
-                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
-                ) {
-                    val isNotesTab = state.currentTab == AppTab.NOTES
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            val folder = if (isNotesTab) activeNotesFolder else ""
-                            viewModel.openNewPersonalNote(folder)
-                        },
-                        expanded = isNotesTab,
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 4.dp,
-                            pressedElevation = 6.dp,
-                        ),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = stringResource(R.string.notes_new),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.notes_new),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                maxLines = 1,
-                            )
-                        },
-                        modifier = Modifier.testTag(
-                            if (isNotesTab) "notes_new_fab" else "home_new_note_fab"
+        // Everything inside hazeSource (background gradient + screens) is sampled by the liquid-glass dock
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(colors.bgTop, colors.bgBottom),
+                    )
+                ),
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.padding(
+                            bottom = if (!useRail && state.currentTab == AppTab.SETTINGS) 78.dp else 0.dp
                         ),
                     )
-                }
-            },
-            topBar = {
-                NoteFixTopBar(
-                    darkMode = state.darkMode,
-                    onToggleDarkMode = { buttonCenter ->
-                        revealController.toggleTheme(
-                            originInRoot = buttonCenter,
-                            fromCenter = state.themeTransitionFromCenter,
-                            durationMillis = 420,
-                            onApplyTheme = viewModel::toggleDarkMode,
-                        )
-                    },
-                    onBrandClick = { viewModel.selectTab(AppTab.CONVERTER) },
-                )
-            },
-            bottomBar = {
-                if (!useRail) {
-                    val dockItems = NavItems.map { item ->
-                        DockItemSpec(
-                            key = item.tab.name,
-                            label = stringResource(item.labelRes),
-                            iconRes = item.iconRes,
-                            isSelected = state.currentTab == item.tab,
-                            testTag = "nav_${item.tab.name.lowercase()}",
-                            onClick = { viewModel.selectTab(item.tab) },
-                        )
-                    }
-                    MagnifyingBottomDock(items = dockItems)
-                }
-            },
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (useRail) {
-                    val railItems = NavItems.map { item ->
-                        DockItemSpec(
-                            key = item.tab.name,
-                            label = stringResource(item.labelRes),
-                            iconRes = item.iconRes,
-                            isSelected = state.currentTab == item.tab,
-                            testTag = "rail_${item.tab.name.lowercase()}",
-                            onClick = { viewModel.selectTab(item.tab) },
+                },
+                floatingActionButton = {
+                    AnimatedVisibility(
+                        visible = state.currentTab != AppTab.SETTINGS,
+                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+                        modifier = Modifier.padding(bottom = if (useRail) 0.dp else 78.dp),
+                    ) {
+                        val isNotesTab = state.currentTab == AppTab.NOTES
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                val folder = if (isNotesTab) activeNotesFolder else ""
+                                viewModel.openNewPersonalNote(folder)
+                            },
+                            expanded = isNotesTab,
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = FloatingActionButtonDefaults.elevation(
+                                defaultElevation = 4.dp,
+                                pressedElevation = 6.dp,
+                            ),
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = stringResource(R.string.notes_new),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.notes_new),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            },
+                            modifier = Modifier.testTag(
+                                if (isNotesTab) "notes_new_fab" else "home_new_note_fab"
+                            ),
                         )
                     }
-                    MagnifyingSideDock(
-                        items = railItems,
-                        modifier = Modifier.zIndex(1f),
+                },
+                topBar = {
+                    NoteFixTopBar(
+                        darkMode = state.darkMode,
+                        onToggleDarkMode = { buttonCenter ->
+                            revealController.toggleTheme(
+                                originInRoot = buttonCenter,
+                                fromCenter = state.themeTransitionFromCenter,
+                                durationMillis = 420,
+                                onApplyTheme = viewModel::toggleDarkMode,
+                            )
+                        },
+                        onBrandClick = { viewModel.selectTab(AppTab.CONVERTER) },
                     )
-                }
-
+                },
+            ) { innerPadding ->
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(start = if (useRail) 100.dp else 0.dp),
                 ) {
                     Crossfade(
                         targetState = state.currentTab,
@@ -655,6 +647,27 @@ private fun NoteFixApp(
                     }
                 }
             }
+        }
+
+        // Floating liquid-glass dock sits outside hazeSource to avoid recursive sampling
+        if (useRail) {
+            FloatingDock(
+                destinations = dockDestinations,
+                hazeState = hazeState,
+                orientation = DockOrientation.Vertical,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 16.dp),
+            )
+        } else {
+            FloatingDock(
+                destinations = dockDestinations,
+                hazeState = hazeState,
+                orientation = DockOrientation.Horizontal,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
         }
     }
 }

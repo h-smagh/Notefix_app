@@ -6,8 +6,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -150,9 +154,10 @@ fun FullscreenPreviewDialog(
                                         },
                                     )
                                 }
-                                .pointerInput(isActivePage, containerSize) {
-                                    if (!isActivePage) return@pointerInput
-                                    detectTransformGestures { _, pan, zoom, _ ->
+                                .pinchZoomAndPan(
+                                    enabled = isActivePage,
+                                    isZoomedProvider = { currentZoomScale > 1.01f },
+                                    onTransform = { zoom, pan ->
                                         val nextScale = (currentZoomScale * zoom).coerceIn(1f, 4f)
                                         if (nextScale <= 1.01f) {
                                             currentZoomScale = 1f
@@ -166,8 +171,8 @@ fun FullscreenPreviewDialog(
                                                 y = (currentPan.y + pan.y).coerceIn(-maxY, maxY),
                                             )
                                         }
-                                    }
-                                },
+                                    },
+                                ),
                         ) {
                             Image(
                                 bitmap = imgBmp,
@@ -218,8 +223,10 @@ fun FullscreenPreviewDialog(
                                     },
                                 )
                             }
-                            .pointerInput(containerSize) {
-                                detectTransformGestures { _, pan, zoom, _ ->
+                            .pinchZoomAndPan(
+                                enabled = true,
+                                isZoomedProvider = { currentZoomScale > 1.01f },
+                                onTransform = { zoom, pan ->
                                     val nextScale = (currentZoomScale * zoom).coerceIn(1f, 4f)
                                     if (nextScale <= 1.01f) {
                                         currentZoomScale = 1f
@@ -233,8 +240,8 @@ fun FullscreenPreviewDialog(
                                             y = (currentPan.y + pan.y).coerceIn(-maxY, maxY),
                                         )
                                     }
-                                }
-                            }
+                                },
+                            )
                             .verticalScroll(scrollState, enabled = currentZoomScale <= 1.01f),
                     ) {
                         Image(
@@ -374,5 +381,32 @@ fun FullscreenPreviewDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Handles pinch-to-zoom and zoomed panning without stealing single-finger horizontal
+ * swipes from [HorizontalPager] or vertical scrolls at 1x zoom.
+ */
+private fun Modifier.pinchZoomAndPan(
+    enabled: Boolean,
+    isZoomedProvider: () -> Boolean,
+    onTransform: (zoomDelta: Float, panDelta: Offset) -> Unit,
+): Modifier = pointerInput(enabled) {
+    if (!enabled) return@pointerInput
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            val pressedCount = event.changes.count { it.pressed }
+            if (pressedCount >= 2 || isZoomedProvider()) {
+                val zoomChange = event.calculateZoom()
+                val panChange = event.calculatePan()
+                if (zoomChange != 1f || panChange != Offset.Zero) {
+                    onTransform(zoomChange, panChange)
+                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                }
+            }
+        } while (event.changes.any { it.pressed })
     }
 }
