@@ -2,11 +2,14 @@ package com.example.notefix.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,9 +48,12 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,9 +72,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -531,9 +539,28 @@ private fun OutputViewerPane(
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val shape = RoundedCornerShape(16.dp)
-    val isPreview = state.outputViewMode == OutputViewMode.PREVIEW
-    val isPlain = !isPreview && state.options.outputMode != OutputMode.RICHTEXT
-    val isHtml = !isPreview && state.options.outputMode == OutputMode.RICHTEXT
+    val isUnicode = state.options.outputMode == OutputMode.UNICODE
+    val isHtml = state.options.outputMode == OutputMode.RICHTEXT
+    val isMarkdown = state.options.outputMode == OutputMode.MARKDOWN
+
+    val activeLabel = when {
+        isHtml -> stringResource(R.string.source_html_label)
+        isMarkdown -> stringResource(R.string.output_markdown_short)
+        else -> stringResource(R.string.output_unicode_short)
+    }
+
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val badgeIconTint by animateColorAsState(
+        targetValue = if (state.hasContent) colors.successGlow else cs.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 260),
+        label = "fixed_badge_tint",
+    )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (state.hasContent) 1f else 0f,
+        animationSpec = tween(durationMillis = 320),
+        label = "fixed_badge_glow",
+    )
 
     Surface(
         modifier = modifier,
@@ -543,7 +570,7 @@ private fun OutputViewerPane(
         border = BorderStroke(1.dp, cs.outline),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Pane header
+            // Pane header with matching icon well (glows green when input has content)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -556,48 +583,128 @@ private fun OutputViewerPane(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cs.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .drawBehind {
+                                    if (glowAlpha > 0.01f) {
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    colors.successGlow.copy(alpha = 0.48f * glowAlpha),
+                                                    colors.successGlow.copy(alpha = 0.16f * glowAlpha),
+                                                    Color.Transparent,
+                                                ),
+                                                radius = size.maxDimension * 0.72f,
+                                            ),
+                                            radius = size.maxDimension * 0.72f,
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = badgeIconTint,
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.fixed_note_label),
                         style = MaterialTheme.typography.labelLarge,
                         color = cs.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(cs.surfaceVariant)
-                            .padding(3.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ViewToggleChip(
-                            label = stringResource(R.string.preview_label),
-                            selected = isPreview,
-                            testTag = "view_preview",
-                            onClick = { onSelectViewMode(OutputViewMode.PREVIEW) },
-                        )
-                        ViewToggleChip(
-                            label = stringResource(R.string.source_plain_label),
-                            selected = isPlain,
-                            testTag = "output_mode_unicode",
-                            onClick = {
-                                onSelectOutputMode(OutputMode.UNICODE)
-                                onSelectViewMode(OutputViewMode.SOURCE)
-                            },
-                        )
-                        ViewToggleChip(
-                            label = stringResource(R.string.source_html_label),
-                            selected = isHtml,
-                            testTag = "output_mode_richtext",
-                            onClick = {
-                                onSelectOutputMode(OutputMode.RICHTEXT)
-                                onSelectViewMode(OutputViewMode.SOURCE)
-                            },
-                        )
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // Compact format switcher button + dropdown menu
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { menuExpanded = true }
+                                .testTag("output_mode_dropdown"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(cs.surfaceVariant)
+                                    .border(1.dp, cs.outline, RoundedCornerShape(9.dp))
+                                    .padding(start = 10.dp, end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = activeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = cs.surface,
+                        ) {
+                            OutputModeMenuItem(
+                                label = stringResource(R.string.output_unicode_short),
+                                selected = isUnicode,
+                                testTag = "output_mode_unicode",
+                                onClick = {
+                                    menuExpanded = false
+                                    onSelectOutputMode(OutputMode.UNICODE)
+                                    onSelectViewMode(OutputViewMode.PREVIEW)
+                                },
+                            )
+                            OutputModeMenuItem(
+                                label = stringResource(R.string.source_html_label),
+                                selected = isHtml,
+                                testTag = "output_mode_richtext",
+                                onClick = {
+                                    menuExpanded = false
+                                    onSelectOutputMode(OutputMode.RICHTEXT)
+                                    onSelectViewMode(OutputViewMode.SOURCE)
+                                },
+                            )
+                            OutputModeMenuItem(
+                                label = stringResource(R.string.output_markdown_short),
+                                selected = isMarkdown,
+                                testTag = "output_mode_markdown",
+                                onClick = {
+                                    menuExpanded = false
+                                    onSelectOutputMode(OutputMode.MARKDOWN)
+                                    onSelectViewMode(OutputViewMode.SOURCE)
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -782,47 +889,38 @@ private fun OutputViewerPane(
 }
 
 @Composable
-private fun ViewToggleChip(
+private fun OutputModeMenuItem(
     label: String,
     selected: Boolean,
     testTag: String,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val colors = LocalNoteFixColors.current
-    val activeShape = RoundedCornerShape(7.dp)
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .testTag(testTag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .height(28.dp)
-                .clip(activeShape)
-                .background(if (selected) colors.segmentActive else Color.Transparent)
-                .then(
-                    if (selected) Modifier.border(0.75.dp, cs.outline.copy(alpha = 0.85f), activeShape) else Modifier
-                )
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+    DropdownMenuItem(
+        text = {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 ),
                 color = if (selected) cs.onSurface else cs.onSurfaceVariant,
-                maxLines = 1,
             )
-        }
-    }
+        },
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = cs.primary,
+                )
+            }
+        } else {
+            null
+        },
+        onClick = onClick,
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 @Composable

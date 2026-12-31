@@ -26,6 +26,7 @@ data class NoteFixExtraColors(
     val danger: Color,
     val dangerContainer: Color,
     val success: Color,
+    val successGlow: Color,
     val successContainer: Color,
 )
 
@@ -42,6 +43,7 @@ private val LightExtraColors = NoteFixExtraColors(
     danger = LightDanger,
     dangerContainer = LightDangerContainer,
     success = LightSuccess,
+    successGlow = LightSuccessGlow,
     successContainer = LightSuccessContainer,
 )
 
@@ -58,6 +60,7 @@ private val DarkExtraColors = NoteFixExtraColors(
     danger = DarkDanger,
     dangerContainer = DarkDangerContainer,
     success = DarkSuccess,
+    successGlow = DarkSuccessGlow,
     successContainer = DarkSuccessContainer,
 )
 

@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
@@ -76,6 +75,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -484,7 +484,7 @@ fun ExportStudioScreen(
                                                 modifier = Modifier.testTag("studio_expand_preview_button"),
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.OpenInFull,
+                                                    painter = painterResource(R.drawable.ic_fit_screen),
                                                     contentDescription = stringResource(R.string.cd_expand_preview),
                                                     tint = cs.onSurface,
                                                     modifier = Modifier.size(19.dp),
@@ -635,7 +635,7 @@ fun ExportStudioScreen(
                                                 modifier = Modifier.testTag("studio_expand_preview_button"),
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.OpenInFull,
+                                                    painter = painterResource(R.drawable.ic_fit_screen),
                                                     contentDescription = stringResource(R.string.cd_expand_preview),
                                                     tint = cs.onSurface,
                                                     modifier = Modifier.size(19.dp),
