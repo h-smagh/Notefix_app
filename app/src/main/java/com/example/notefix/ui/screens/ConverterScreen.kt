@@ -161,12 +161,16 @@ fun ConverterScreen(
         // Responsive workspace: stacked on Compact, 2-column side-by-side on Medium/Expanded
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isWide = maxWidth >= 760.dp
+            val paneMinHeight = if (isWide) 360.dp else 236.dp
+            val paneMaxHeight = if (isWide) 560.dp else 380.dp
 
             val inputPane: @Composable (Modifier) -> Unit = { paneMod ->
                 InputEditorPane(
                     rawInput = state.rawInput,
                     lineCount = state.lineCount,
                     hasContent = state.hasContent,
+                    minBodyHeight = paneMinHeight,
+                    maxBodyHeight = paneMaxHeight,
                     onChangeInput = onChangeInput,
                     onPaste = {
                         val pasted = ClipboardHelper.readPlainText(context)
@@ -185,6 +189,7 @@ fun ConverterScreen(
                 OutputViewerPane(
                     state = state,
                     plainCopied = plainCopied,
+                    minBodyHeight = paneMinHeight,
                     onSelectViewMode = onSelectOutputViewMode,
                     onSelectOutputMode = onSelectOutputMode,
                     onCopyPlain = {
@@ -255,6 +260,8 @@ private fun InputEditorPane(
     rawInput: String,
     lineCount: Int,
     hasContent: Boolean,
+    minBodyHeight: androidx.compose.ui.unit.Dp,
+    maxBodyHeight: androidx.compose.ui.unit.Dp,
     onChangeInput: (String) -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
@@ -384,9 +391,9 @@ private fun InputEditorPane(
                     .fillMaxWidth()
                     .then(
                         if (!hasContent && !isFocused) {
-                            Modifier.height(236.dp)
+                            Modifier.height(minBodyHeight)
                         } else {
-                            Modifier.heightIn(min = 236.dp, max = 380.dp)
+                            Modifier.heightIn(min = minBodyHeight, max = maxBodyHeight)
                         }
                     )
                     .clickable(
@@ -402,7 +409,7 @@ private fun InputEditorPane(
                     onValueChange = onChangeInput,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 236.dp)
+                        .heightIn(min = minBodyHeight)
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp)
                         .focusRequester(focusRequester)
@@ -531,6 +538,7 @@ private fun InputEditorPane(
 private fun OutputViewerPane(
     state: NoteFixUiState,
     plainCopied: Boolean,
+    minBodyHeight: androidx.compose.ui.unit.Dp,
     onSelectViewMode: (OutputViewMode) -> Unit,
     onSelectOutputMode: (OutputMode) -> Unit,
     onCopyPlain: () -> Unit,
@@ -818,9 +826,9 @@ private fun OutputViewerPane(
                     .fillMaxWidth()
                     .then(
                         if (!state.hasContent) {
-                            Modifier.height(236.dp)
+                            Modifier.height(minBodyHeight)
                         } else {
-                            Modifier.heightIn(min = 236.dp)
+                            Modifier.heightIn(min = minBodyHeight)
                         }
                     )
                     .padding(horizontal = 16.dp, vertical = if (!state.hasContent) 0.dp else 16.dp)

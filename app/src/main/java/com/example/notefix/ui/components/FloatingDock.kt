@@ -343,21 +343,23 @@ fun FloatingDock(
     }
 
     val glassTint = if (isDark) {
-        Color(0xFF1A1A1A).copy(alpha = 0.56f)
+        Color(0xFF181818).copy(alpha = 0.28f)
     } else {
-        Color(0xFFFCFBF9).copy(alpha = 0.62f)
+        Color.White.copy(alpha = 0.24f)
     }
-    val glassFallbackColor = if (isDark) {
-        Color(0xFF1E1E1E).copy(alpha = 0.90f)
+    val glassFallbackColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Color.Transparent
+    } else if (isDark) {
+        Color(0xFF1E1E1E).copy(alpha = 0.84f)
     } else {
-        Color(0xFFFFFFFF).copy(alpha = 0.90f)
+        Color.White.copy(alpha = 0.84f)
     }
     val hazeStyle = remember(glassTint, glassFallbackColor) {
         HazeStyle(
             backgroundColor = glassFallbackColor,
             tint = HazeTint(color = glassTint),
-            blurRadius = 22.dp,
-            noiseFactor = 0.025f,
+            blurRadius = 12.dp,
+            noiseFactor = 0.015f,
         )
     }
 
@@ -373,9 +375,9 @@ fun FloatingDock(
         } else {
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.92f),
-                    cs.outline.copy(alpha = 0.55f),
-                    Color.White.copy(alpha = 0.68f),
+                    Color.White.copy(alpha = 0.78f),
+                    Color.Black.copy(alpha = 0.09f),
+                    Color.White.copy(alpha = 0.56f),
                 ),
             )
         }
@@ -387,29 +389,29 @@ fun FloatingDock(
                 colors = listOf(
                     Color.White.copy(alpha = 0.08f),
                     Color.Transparent,
-                    Color.Black.copy(alpha = 0.12f),
+                    Color.Black.copy(alpha = 0.08f),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.48f),
+                    Color.White.copy(alpha = 0.20f),
                     Color.Transparent,
-                    cs.outline.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.06f),
                 ),
             )
         }
     }
 
     val activePillColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.13f)
     } else {
-        cs.primary.copy(alpha = 0.09f)
+        Color.Black.copy(alpha = 0.065f)
     }
     val activePillBorder = if (isDark) {
         Color.White.copy(alpha = 0.16f)
     } else {
-        cs.primary.copy(alpha = 0.12f)
+        Color.Black.copy(alpha = 0.10f)
     }
 
     val outerModifier = if (isVertical) {
@@ -421,10 +423,10 @@ fun FloatingDock(
     Box(
         modifier = outerModifier
             .shadow(
-                elevation = if (isDark) 18.dp else 14.dp,
+                elevation = if (isDark) 12.dp else 8.dp,
                 shape = pillShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.06f),
             )
             .clip(pillShape)
             .onSizeChanged { size ->
@@ -523,7 +525,7 @@ fun FloatingDock(
                     )
                     .clip(pillShape)
                     .background(activePillColor)
-                    .border(width = 0.75.dp, color = activePillBorder, shape = pillShape),
+                    .border(width = 0.5.dp, color = activePillBorder, shape = pillShape),
             )
 
             if (isVertical) {
