@@ -285,9 +285,9 @@ private fun InputEditorPane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(54.dp)
                     .background(colors.headerSurface)
-                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-                    .heightIn(min = 42.dp),
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -371,7 +371,13 @@ private fun InputEditorPane(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 216.dp, max = 380.dp)
+                    .then(
+                        if (!hasContent && !isFocused) {
+                            Modifier.height(236.dp)
+                        } else {
+                            Modifier.heightIn(min = 236.dp, max = 380.dp)
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -385,7 +391,7 @@ private fun InputEditorPane(
                     onValueChange = onChangeInput,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 216.dp)
+                        .heightIn(min = 236.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp)
                         .focusRequester(focusRequester)
@@ -436,13 +442,13 @@ private fun InputEditorPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.Center)
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(50.dp)
+                                .size(52.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(cs.surfaceVariant),
                             contentAlignment = Alignment.Center,
@@ -450,7 +456,7 @@ private fun InputEditorPane(
                             Icon(
                                 imageVector = Icons.Outlined.ContentPaste,
                                 contentDescription = null,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(24.dp),
                                 tint = cs.onSurface,
                             )
                         }
@@ -479,7 +485,7 @@ private fun InputEditorPane(
 
                         Button(
                             onClick = onPaste,
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.primary,
                                 contentColor = cs.onPrimary,
@@ -541,8 +547,9 @@ private fun OutputViewerPane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(54.dp)
                     .background(colors.headerSurface)
-                    .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -560,10 +567,12 @@ private fun OutputViewerPane(
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(cs.surfaceVariant)
-                            .padding(2.dp)
+                            .padding(3.dp)
                             .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ViewToggleChip(
                             label = stringResource(R.string.preview_label),
@@ -694,30 +703,37 @@ private fun OutputViewerPane(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 240.dp)
-                    .padding(16.dp)
+                    .then(
+                        if (!state.hasContent) {
+                            Modifier.height(236.dp)
+                        } else {
+                            Modifier.heightIn(min = 236.dp)
+                        }
+                    )
+                    .padding(horizontal = 16.dp, vertical = if (!state.hasContent) 0.dp else 16.dp)
                     .testTag("fixed_note_output"),
+                contentAlignment = if (!state.hasContent) Alignment.Center else Alignment.TopStart,
             ) {
                 if (!state.hasContent) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp, horizontal = 8.dp),
+                            .padding(horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(cs.primaryContainer),
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(cs.surfaceVariant),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Description,
                                 contentDescription = null,
-                                modifier = Modifier.size(26.dp),
-                                tint = cs.primary,
+                                modifier = Modifier.size(24.dp),
+                                tint = cs.onSurface,
                             )
                         }
                         Text(
@@ -774,28 +790,38 @@ private fun ViewToggleChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
-    val activeShape = RoundedCornerShape(6.dp)
+    val activeShape = RoundedCornerShape(7.dp)
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(activeShape)
-            .background(if (selected) colors.segmentActive else cs.surfaceVariant)
-            .then(
-                if (selected) Modifier.border(0.75.dp, cs.outline.copy(alpha = 0.85f), activeShape) else Modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 4.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = if (selected) cs.onSurface else cs.onSurfaceVariant,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .height(28.dp)
+                .clip(activeShape)
+                .background(if (selected) colors.segmentActive else Color.Transparent)
+                .then(
+                    if (selected) Modifier.border(0.75.dp, cs.outline.copy(alpha = 0.85f), activeShape) else Modifier
+                )
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 
