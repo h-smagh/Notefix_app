@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -264,19 +265,54 @@ fun FloatingDock(
         animatedIcon.dp
     }
 
+    // Compute the slot currently under the pointer using actual animated slot sizes
+    val hoveredIndex = if (isPointerActive && pointerAxis.isFinite()) {
+        var acc = padPx
+        var bestIdx = selectedIndex
+        var bestDist = Float.POSITIVE_INFINITY
+        slotMainPxList.forEachIndexed { i, mainPx ->
+            val center = acc + mainPx * 0.5f
+            val d = abs(pointerAxis - center)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
+            acc += mainPx + gapPx
+        }
+        bestIdx
+    } else {
+        -1
+    }
+
+    val indicatorIndex = if (hoveredIndex >= 0) hoveredIndex else selectedIndex
+
+    // Fire a crisp tick each time the sliding circle crosses into a new slot
+    LaunchedEffect(hoveredIndex) {
+        if (hoveredIndex >= 0) {
+            if (lastHapticIndex >= 0 && lastHapticIndex != hoveredIndex) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            lastHapticIndex = hoveredIndex
+        }
+    }
+
     // Compute exact offset & size of the concentric sliding active pill
     val targetIndicatorOffsetPx = run {
         var acc = 0f
-        for (i in 0 until selectedIndex) {
+        for (i in 0 until indicatorIndex) {
             acc += slotMainPxList[i] + gapPx
         }
         acc
     }
-    val targetIndicatorMainPx = slotMainPxList.getOrElse(selectedIndex) { baseMainPx }
+    val targetIndicatorMainPx = slotMainPxList.getOrElse(indicatorIndex) { baseMainPx }
+
+    val indicatorSpring = remember {
+        spring<Float>(dampingRatio = 0.96f, stiffness = 580f)
+    }
 
     val indicatorOffsetPx by animateFloatAsState(
         targetValue = targetIndicatorOffsetPx,
-        animationSpec = slotSpring,
+        animationSpec = indicatorSpring,
         label = "dock_indicator_offset",
     )
     val indicatorMainPx by animateFloatAsState(
@@ -395,7 +431,7 @@ fun FloatingDock(
                 dockWidthPx = size.width.toFloat()
                 dockHeightPx = size.height.toFloat()
             }
-            .pointerInput(destinations, isVertical, baseMainPx, gapPx, padPx) {
+            .pointerInput(destinations, isVertical) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -408,15 +444,6 @@ fun FloatingDock(
                             -> {
                                 isPointerActive = true
                                 pointerAxis = axisPos
-                                val idx = ((axisPos - padPx) / (baseMainPx + gapPx))
-                                    .toInt()
-                                    .coerceIn(0, destinations.lastIndex)
-                                if (idx != lastHapticIndex) {
-                                    lastHapticIndex = idx
-                                    if (event.type == PointerEventType.Move) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                }
                             }
                             PointerEventType.Exit -> {
                                 isPointerActive = false
@@ -424,8 +451,10 @@ fun FloatingDock(
                                 lastHapticIndex = -1
                             }
                             PointerEventType.Release -> {
-                                isPointerActive = false
-                                pulseTick++
+                                if (change.type != PointerType.Mouse) {
+                                    isPointerActive = false
+                                    pulseTick++
+                                }
                             }
                             else -> Unit
                         }
@@ -505,6 +534,7 @@ fun FloatingDock(
                     destinations.forEachIndexed { index, dest ->
                         DockTabItem(
                             destination = dest,
+                            isUnderIndicator = index == indicatorIndex,
                             mainSize = with(density) { slotMainPxList[index].toDp() },
                             crossSize = crossDp,
                             iconSize = slotIconDpList[index],
@@ -524,6 +554,7 @@ fun FloatingDock(
                     destinations.forEachIndexed { index, dest ->
                         DockTabItem(
                             destination = dest,
+                            isUnderIndicator = index == indicatorIndex,
                             mainSize = with(density) { slotMainPxList[index].toDp() },
                             crossSize = crossDp,
                             iconSize = slotIconDpList[index],
@@ -543,6 +574,7 @@ fun FloatingDock(
 @Composable
 private fun DockTabItem(
     destination: DockDestination,
+    isUnderIndicator: Boolean,
     mainSize: Dp,
     crossSize: Dp,
     iconSize: Dp,
@@ -553,8 +585,12 @@ private fun DockTabItem(
     val interactionSource = remember { MutableInteractionSource() }
 
     val tint by animateColorAsState(
-        targetValue = if (destination.selected) cs.primary else cs.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 160),
+        targetValue = when {
+            destination.selected -> cs.primary
+            isUnderIndicator -> cs.onSurface
+            else -> cs.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 150),
         label = "dock_tint_${destination.id}",
     )
 
