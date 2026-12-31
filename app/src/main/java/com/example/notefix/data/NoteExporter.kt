@@ -49,11 +49,18 @@ object NoteExporter {
     private const val PDF_MARGIN_BOTTOM = 42f
     private const val STUDY_MARGIN_RATIO = 0.28f
 
-    private const val IMAGE_WIDTH = 1200
+    private const val BASE_IMAGE_WIDTH = 1200
+    const val LONG_PNG_EXPORT_WIDTH = 2400
+    const val PNG_CARD_EXPORT_WIDTH = 2160
+    const val PREVIEW_RENDER_WIDTH = 1440
+    const val MAX_LONG_PNG_HEIGHT = 12000
+
     private const val IMAGE_PADDING_H = 68f
     private const val IMAGE_PADDING_V = 66f
     private const val IMAGE_SCALE = 1.9f
     private const val MAX_IMAGE_HEIGHT = 8200
+    private const val TEXT_PAINT_FLAGS =
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
 
     private val CITATION_REGEX = Regex(" ?\\[\\d+(?:\\s*[,–-]\\s*\\d+)*\\]")
 
@@ -465,7 +472,7 @@ object NoteExporter {
             }
 
             palette.marginLabel?.let { label ->
-                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val labelPaint = Paint(TEXT_PAINT_FLAGS).apply {
                     typeface = fonts.mono
                     textSize = 6.6f
                     color = palette.textMuted
@@ -513,7 +520,7 @@ object NoteExporter {
 
         // Quiet running header on continuation pages in editorial styles (Ivory / Study Margin)
         if (palette.editorialMode && pageNum > 1 && config.showHeader && !runningTitle.isNullOrBlank()) {
-            val runPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val runPaint = Paint(TEXT_PAINT_FLAGS).apply {
                 typeface = fonts.mono
                 textSize = 7.4f
                 color = palette.textMuted
@@ -546,7 +553,7 @@ object NoteExporter {
         }
 
         if (hasFooter) {
-            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val footerPaint = Paint(TEXT_PAINT_FLAGS).apply {
                 typeface = if (palette.editorialMode) fonts.mono else fonts.sans
                 textSize = if (palette.editorialMode) 7.2f else 7.8f
                 color = palette.textMuted
@@ -641,7 +648,7 @@ object NoteExporter {
         blocks: List<NoteBlock>,
         title: String,
         config: ExportConfig,
-        previewWidthPx: Int = 720,
+        previewWidthPx: Int = PREVIEW_RENDER_WIDTH,
         counterPrefix: String = "Page",
     ): List<Bitmap> {
         val fonts = Fonts(context)
@@ -699,7 +706,7 @@ object NoteExporter {
         blocks: List<NoteBlock>,
         title: String,
         config: ExportConfig,
-        targetWidth: Int = 1080,
+        targetWidth: Int = PNG_CARD_EXPORT_WIDTH,
     ): List<Bitmap> = renderPdfPreviewPages(
         context = context,
         blocks = blocks,
@@ -717,7 +724,7 @@ object NoteExporter {
         cardIndex: Int,
         outputStream: OutputStream,
     ) {
-        val cards = renderPngCardPages(context, blocks, title, config, targetWidth = 1080)
+        val cards = renderPngCardPages(context, blocks, title, config, targetWidth = PNG_CARD_EXPORT_WIDTH)
         try {
             val safeIndex = cardIndex.coerceIn(0, cards.lastIndex)
             cards[safeIndex].compress(Bitmap.CompressFormat.PNG, 100, outputStream)
@@ -734,7 +741,7 @@ object NoteExporter {
         baseName: String,
         treeUri: Uri,
     ): Int {
-        val cards = renderPngCardPages(context, blocks, title, config, targetWidth = 1080)
+        val cards = renderPngCardPages(context, blocks, title, config, targetWidth = PNG_CARD_EXPORT_WIDTH)
         var saved = 0
         try {
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -766,11 +773,11 @@ object NoteExporter {
         blocks: List<NoteBlock>,
         title: String,
         config: ExportConfig,
-        targetWidth: Int = IMAGE_WIDTH,
+        targetWidth: Int = LONG_PNG_EXPORT_WIDTH,
     ): Bitmap {
         val fonts = Fonts(context)
         val palette = paletteFor(config.paperStyle)
-        val ratio = targetWidth.toFloat() / IMAGE_WIDTH.toFloat()
+        val ratio = targetWidth.toFloat() / BASE_IMAGE_WIDTH.toFloat()
         val scale = IMAGE_SCALE * config.textSize.scale * ratio
         val padH = IMAGE_PADDING_H * ratio
         val padV = IMAGE_PADDING_V * ratio
@@ -792,7 +799,7 @@ object NoteExporter {
         val bodyHeight = chunks.sumOf { (it.spacingBefore + it.height + it.spacingAfter).toDouble() }.toFloat()
         val footerHeight = if (config.showTimestamps) 62f * ratio else 0f
         val rawHeight = ceil((padV * 2f + bodyHeight + footerHeight).toDouble()).toInt()
-        val maxH = (MAX_IMAGE_HEIGHT * ratio).toInt().coerceAtLeast(360)
+        val maxH = (MAX_IMAGE_HEIGHT * ratio).toInt().coerceIn(360, MAX_LONG_PNG_HEIGHT)
         val height = rawHeight.coerceIn((360 * ratio).toInt().coerceAtLeast(240), maxH)
 
         val bitmap = Bitmap.createBitmap(targetWidth, height, Bitmap.Config.ARGB_8888)
@@ -823,7 +830,7 @@ object NoteExporter {
             }
 
             palette.marginLabel?.let { label ->
-                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val labelPaint = Paint(TEXT_PAINT_FLAGS).apply {
                     typeface = fonts.mono
                     textSize = 13.5f * ratio
                     color = palette.textMuted
@@ -884,7 +891,7 @@ object NoteExporter {
                 canvas.drawLine(padH, ruleY, padH + contentWidth, ruleY, rulePaint)
             }
 
-            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val footerPaint = Paint(TEXT_PAINT_FLAGS).apply {
                 typeface = if (palette.editorialMode) fonts.mono else fonts.sans
                 textSize = (if (palette.editorialMode) 15.5f else 18f) * ratio
                 color = palette.textMuted
@@ -902,7 +909,7 @@ object NoteExporter {
         config: ExportConfig,
         outputStream: OutputStream,
     ) {
-        val bitmap = renderPngBitmap(context, blocks, title, config, IMAGE_WIDTH)
+        val bitmap = renderPngBitmap(context, blocks, title, config, LONG_PNG_EXPORT_WIDTH)
         try {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
         } finally {
@@ -932,7 +939,7 @@ object NoteExporter {
         if (includeHeader && title.isNotBlank()) {
             val eyebrow = if (isEditorial) "STUDY NOTE" else null
             val eyebrowPaint = if (isEditorial) {
-                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                TextPaint(TEXT_PAINT_FLAGS).apply {
                     typeface = fonts.mono
                     textSize = 6.8f * scale
                     color = palette.textMuted
@@ -1389,7 +1396,7 @@ object NoteExporter {
             italic -> Typeface.ITALIC
             else -> Typeface.NORMAL
         }
-        return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        return TextPaint(TEXT_PAINT_FLAGS).apply {
             this.typeface = if (style == Typeface.NORMAL) typeface else Typeface.create(typeface, style)
             this.isFakeBoldText = bold
             this.textSize = size

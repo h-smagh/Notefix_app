@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,8 +69,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -91,7 +92,10 @@ import com.example.notefix.data.ExportPaperStyle
 import com.example.notefix.data.ExportTextSize
 import com.example.notefix.data.NoteExporter
 import com.example.notefix.engine.NoteBlock
-import com.example.notefix.ui.components.MagnifierLensBox
+import com.example.notefix.ui.components.AlbumRailPager
+import com.example.notefix.ui.components.BitmapMagnifierTarget
+import com.example.notefix.ui.components.MagnifierLensOverlay
+import com.example.notefix.ui.components.rememberMagnifierLensState
 import com.example.notefix.ui.theme.CinzelFamily
 import com.example.notefix.ui.theme.DmSansFamily
 import com.example.notefix.ui.theme.InterFamily
@@ -133,6 +137,11 @@ fun ExportStudioScreen(
     var pngPreview by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(false) }
     var isTouchLensActive by remember { mutableStateOf(false) }
+    val lensState = rememberMagnifierLensState(
+        zoomFactor = 1.8f,
+        lensSize = 184.dp,
+        touchLift = 36.dp,
+    )
 
     val isPagedMode = config.format == ExportFormat.PDF ||
         (config.format == ExportFormat.PNG && config.imageLayout == ExportImageLayout.PAGED_CARDS)
@@ -140,6 +149,9 @@ fun ExportStudioScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            lensState.dismissHover()
+            lensState.dismissTouch()
+            lensState.activeBitmap = null
             previewPages.forEach { if (!it.isRecycled) it.recycle() }
             pngPreview?.let { if (!it.isRecycled) it.recycle() }
         }
@@ -147,6 +159,9 @@ fun ExportStudioScreen(
 
     LaunchedEffect(blocks, documentTitle, config) {
         if (config.format == ExportFormat.NOTE) {
+            lensState.dismissHover()
+            lensState.dismissTouch()
+            lensState.activeBitmap = null
             isRendering = false
             return@LaunchedEffect
         }
@@ -158,10 +173,13 @@ fun ExportStudioScreen(
                     blocks = blocks,
                     title = documentTitle,
                     config = config,
-                    previewWidthPx = 1000,
+                    previewWidthPx = NoteExporter.PREVIEW_RENDER_WIDTH,
                     counterPrefix = counterLabel,
                 )
             }
+            lensState.dismissHover()
+            lensState.dismissTouch()
+            lensState.activeBitmap = null
             val old = previewPages
             previewPages = rendered
             old.forEach { if (!it.isRecycled) it.recycle() }
@@ -172,9 +190,12 @@ fun ExportStudioScreen(
                     blocks = blocks,
                     title = documentTitle,
                     config = config,
-                    targetWidth = 1000,
+                    targetWidth = NoteExporter.PREVIEW_RENDER_WIDTH,
                 )
             }
+            lensState.dismissHover()
+            lensState.dismissTouch()
+            lensState.activeBitmap = null
             val old = pngPreview
             pngPreview = rendered
             old?.let { if (!it.isRecycled) it.recycle() }
@@ -184,11 +205,18 @@ fun ExportStudioScreen(
 
     val pageCount = previewPages.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageCount })
+    val longPngScrollState = rememberScrollState()
 
     LaunchedEffect(pageCount) {
         if (pagerState.currentPage >= pageCount) {
             pagerState.scrollToPage((pageCount - 1).coerceAtLeast(0))
         }
+    }
+
+    LaunchedEffect(pagerState.currentPage, config.format, config.imageLayout) {
+        lensState.dismissHover()
+        lensState.dismissTouch()
+        isTouchLensActive = false
     }
 
     val activeBadge = when (config.format) {
@@ -201,8 +229,13 @@ fun ExportStudioScreen(
         ExportFormat.NOTE -> ".${noteExtension.uppercase()} File"
     }
 
-    Column(
+    Box(
         modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { lensState.stageCoordinates = it },
+    ) {
+    Column(
+        modifier = Modifier
             .fillMaxSize()
             .background(cs.background),
     ) {
@@ -286,7 +319,7 @@ fun ExportStudioScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState(), enabled = !isTouchLensActive),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
@@ -344,46 +377,22 @@ fun ExportStudioScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(314.dp),
+                                        .height(344.dp)
+                                        .graphicsLayer { clip = false },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (previewPages.isNotEmpty()) {
-                                        HorizontalPager(
-                                            state = pagerState,
-                                            userScrollEnabled = !isTouchLensActive,
+                                        AlbumRailPager(
+                                            pagerState = pagerState,
+                                            pages = previewPages,
+                                            pageAspectRatio = aspect,
+                                            counterLabel = counterLabel,
+                                            lensState = lensState,
+                                            isTouchLensActive = isTouchLensActive,
+                                            onTouchLensActiveChange = { isTouchLensActive = it },
+                                            sleeveHeight = 304.dp,
                                             modifier = Modifier.fillMaxSize(),
-                                        ) { pageIdx ->
-                                            val bmp = previewPages.getOrNull(pageIdx)
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                if (bmp != null && !bmp.isRecycled) {
-                                                    MagnifierLensBox(
-                                                        zoomFactor = 1.3f,
-                                                        lensSize = 170.dp,
-                                                        durationMillis = 110,
-                                                        touchRequiresLongPress = true,
-                                                        backdropColor = cs.surfaceVariant,
-                                                        ariaLabel = "$counterLabel ${pageIdx + 1} zoom lens",
-                                                        onTouchLensActiveChange = { isTouchLensActive = it },
-                                                        modifier = Modifier
-                                                            .height(302.dp)
-                                                            .aspectRatio(aspect)
-                                                            .shadow(10.dp, RoundedCornerShape(10.dp))
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
-                                                    ) {
-                                                        Image(
-                                                            bitmap = bmp.asImageBitmap(),
-                                                            contentDescription = "$counterLabel ${pageIdx + 1} preview",
-                                                            contentScale = ContentScale.Fit,
-                                                            modifier = Modifier.fillMaxSize(),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        )
                                     } else {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(28.dp),
@@ -460,39 +469,62 @@ fun ExportStudioScreen(
                                         }
                                     }
                                 }
+                                Text(
+                                    text = if (pageCount > 1) {
+                                        "Hold page to zoom 1.8×  •  Tap fanned pages to flip"
+                                    } else {
+                                        "Hold page to zoom 1.8×"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
+                                )
                             }
 
                             else -> {
-                                // Long single PNG image preview
+                                // Scrollable full-width Long PNG preview with unclipped 1.8× lens
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(314.dp),
+                                        .height(344.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     val bmp = pngPreview
-                                    if (bmp != null && !bmp.isRecycled) {
-                                        val pngAspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
-                                        MagnifierLensBox(
-                                            zoomFactor = 1.3f,
-                                            lensSize = 170.dp,
-                                            durationMillis = 110,
-                                            touchRequiresLongPress = false,
-                                            backdropColor = cs.surfaceVariant,
-                                            ariaLabel = "PNG preview zoom lens",
+                                    val imgBmp = remember(bmp) {
+                                        if (bmp != null && !bmp.isRecycled) bmp.asImageBitmap() else null
+                                    }
+                                    if (bmp != null && !bmp.isRecycled && imgBmp != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = cs.surface,
+                                            border = BorderStroke(1.dp, cs.outline),
                                             modifier = Modifier
-                                                .height(302.dp)
-                                                .aspectRatio(pngAspect)
-                                                .shadow(10.dp, RoundedCornerShape(10.dp))
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
+                                                .fillMaxWidth()
+                                                .widthIn(max = 380.dp)
+                                                .height(332.dp)
+                                                .shadow(10.dp, RoundedCornerShape(10.dp)),
                                         ) {
-                                            Image(
-                                                bitmap = bmp.asImageBitmap(),
-                                                contentDescription = stringResource(R.string.cd_image_preview),
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .verticalScroll(longPngScrollState, enabled = !isTouchLensActive),
+                                            ) {
+                                                BitmapMagnifierTarget(
+                                                    bitmap = imgBmp,
+                                                    lensState = lensState,
+                                                    backdropColor = cs.surfaceVariant,
+                                                    ariaLabel = "PNG preview zoom lens",
+                                                    touchRequiresLongPress = true,
+                                                    onTouchLensActiveChange = { isTouchLensActive = it },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Image(
+                                                        bitmap = imgBmp,
+                                                        contentDescription = stringResource(R.string.cd_image_preview),
+                                                        contentScale = ContentScale.FillWidth,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    )
+                                                }
+                                            }
                                         }
                                     } else {
                                         CircularProgressIndicator(
@@ -501,15 +533,35 @@ fun ExportStudioScreen(
                                             color = cs.primary,
                                         )
                                     }
+                                    if (isRendering && pngPreview != null) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = cs.surface.copy(alpha = 0.9f),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier
+                                                    .padding(6.dp)
+                                                    .size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = cs.primary,
+                                            )
+                                        }
+                                    }
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
                                     color = cs.surface,
                                     border = BorderStroke(1.dp, cs.outline),
                                 ) {
+                                    val exportW = NoteExporter.LONG_PNG_EXPORT_WIDTH
                                     val dims = pngPreview?.let {
-                                        val fullH = (it.height.toFloat() * (1200f / it.width.toFloat())).toInt()
-                                        "Long PNG  •  1200 × $fullH px"
+                                        val fullH = (it.height.toFloat() * (exportW.toFloat() / it.width.toFloat()))
+                                            .toInt()
+                                            .coerceAtMost(NoteExporter.MAX_LONG_PNG_HEIGHT)
+                                        "Long PNG  •  $exportW × $fullH px"
                                     } ?: "High-Res Long PNG"
                                     Text(
                                         text = dims,
@@ -521,6 +573,11 @@ fun ExportStudioScreen(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                     )
                                 }
+                                Text(
+                                    text = "Scroll to view all sections  •  Hold to zoom 1.8×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
+                                )
                             }
                         }
                     }
@@ -921,6 +978,8 @@ fun ExportStudioScreen(
                 }
             }
         }
+    }
+    MagnifierLensOverlay(state = lensState)
     }
 }
 
