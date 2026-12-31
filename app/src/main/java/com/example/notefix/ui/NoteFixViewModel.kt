@@ -42,6 +42,7 @@ data class NoteFixUiState(
     val options: FixOptions = FixOptions(),
     val darkMode: Boolean = false,
     val themeTransitionFromCenter: Boolean = false,
+    val verticalDockOnWide: Boolean = true,
     val outputViewMode: OutputViewMode = OutputViewMode.PREVIEW,
     val result: FixResult = LatexFixer.fixNotebookNote("", FixOptions()),
     val documentTitle: String = "Fixed Note",
@@ -187,6 +188,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             val savedOptions = store.loadOptions()
             val savedDark = store.loadDarkMode()
             val savedFromCenter = store.loadThemeTransitionFromCenter()
+            val savedVerticalDockOnWide = store.loadVerticalDockOnWide()
             val savedExportConfig = store.loadExportConfig()
             val savedPersonalNotes = personalNotesStore.loadNotes()
             val initialResult = LatexFixer.fixNotebookNote(savedInput, savedOptions)
@@ -195,6 +197,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 options = savedOptions,
                 darkMode = savedDark,
                 themeTransitionFromCenter = savedFromCenter,
+                verticalDockOnWide = savedVerticalDockOnWide,
                 result = initialResult,
                 documentTitle = EditableItemHelper.deriveTitle(initialResult.blocks),
                 exportConfig = savedExportConfig,
@@ -264,6 +267,11 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     fun setThemeTransitionFromCenter(fromCenter: Boolean) {
         store.saveThemeTransitionFromCenter(fromCenter)
         _uiState.update { it.copy(themeTransitionFromCenter = fromCenter) }
+    }
+
+    fun setVerticalDockOnWide(enabled: Boolean) {
+        store.saveVerticalDockOnWide(enabled)
+        _uiState.update { it.copy(verticalDockOnWide = enabled) }
     }
 
     fun resetOptions() {

@@ -60,6 +60,9 @@
     <string name="settings_section_appearance">Theme transition</string>
     <string name="settings_transition_center">Expand from center</string>
     <string name="settings_transition_center_desc">Start the reveal animation from the center of the screen instead of the toggle button</string>
+    <string name="settings_section_navigation">Navigation</string>
+    <string name="settings_vertical_dock_title">Vertical dock on wide screens</string>
+    <string name="settings_vertical_dock_desc">Float the dock vertically along the left side on tablets and landscape screens</string>
     <string name="snackbar_options_reset">Options reset to defaults</string>
 
     <string name="symbol_search_hint">Search alpha, \\pm, density…</string>

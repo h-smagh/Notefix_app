@@ -54,6 +54,14 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_THEME_TRANSITION_CENTER, fromCenter).apply()
     }
 
+    fun loadVerticalDockOnWide(): Boolean {
+        return prefs.getBoolean(KEY_VERTICAL_DOCK_WIDE, true)
+    }
+
+    fun saveVerticalDockOnWide(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VERTICAL_DOCK_WIDE, enabled).apply()
+    }
+
     fun loadExportConfig(): ExportConfig {
         val format = ExportFormat.entries.firstOrNull {
             it.name == prefs.getString(KEY_EXPORT_FORMAT, ExportFormat.PDF.name)
@@ -114,6 +122,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_PRESERVE_STYLES = "notefix_preserve_styles_v1"
         private const val KEY_DARK_MODE = "notefix_theme_v1"
         private const val KEY_THEME_TRANSITION_CENTER = "notefix_theme_transition_center_v1"
+        private const val KEY_VERTICAL_DOCK_WIDE = "notefix_vertical_dock_wide_v1"
 
         private const val KEY_EXPORT_FORMAT = "notefix_export_format_v1"
         private const val KEY_EXPORT_IMAGE_LAYOUT = "notefix_export_image_layout_v1"

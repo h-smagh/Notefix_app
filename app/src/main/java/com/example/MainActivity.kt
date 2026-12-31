@@ -471,7 +471,7 @@ private fun NoteFixApp(
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
     ) {
-        val useRail = maxWidth >= 760.dp
+        val useRail = maxWidth >= 760.dp && state.verticalDockOnWide
         val hazeState = remember { HazeState() }
         val dockDestinations = NavItems.map { item ->
             DockDestination(
@@ -638,8 +638,10 @@ private fun NoteFixApp(
                             AppTab.SETTINGS -> SettingsScreen(
                                 options = state.options,
                                 themeTransitionFromCenter = state.themeTransitionFromCenter,
+                                verticalDockOnWide = state.verticalDockOnWide,
                                 onChangeOptions = viewModel::updateOptions,
                                 onToggleTransitionFromCenter = viewModel::setThemeTransitionFromCenter,
+                                onToggleVerticalDockOnWide = viewModel::setVerticalDockOnWide,
                                 onResetOptions = viewModel::resetOptions,
                                 onShowMessage = showMessage,
                             )

@@ -567,11 +567,6 @@ private fun OutputViewerPane(
         animationSpec = tween(durationMillis = 280),
         label = "fixed_badge_glow",
     )
-    val dotScale by animateFloatAsState(
-        targetValue = if (state.hasContent) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
-        label = "fixed_badge_dot",
-    )
 
     Surface(
         modifier = modifier,
@@ -596,59 +591,38 @@ private fun OutputViewerPane(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(modifier = Modifier.size(32.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cs.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .align(Alignment.Center)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(cs.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .drawBehind {
-                                        if (glowAlpha > 0.01f) {
-                                            drawCircle(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        activeIndicatorColor.copy(alpha = 0.22f * glowAlpha),
-                                                        activeIndicatorColor.copy(alpha = 0.07f * glowAlpha),
-                                                        Color.Transparent,
-                                                    ),
-                                                    radius = size.maxDimension * 0.62f,
+                                .size(20.dp)
+                                .drawBehind {
+                                    if (glowAlpha > 0.01f) {
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    activeIndicatorColor.copy(alpha = 0.22f * glowAlpha),
+                                                    activeIndicatorColor.copy(alpha = 0.07f * glowAlpha),
+                                                    Color.Transparent,
                                                 ),
                                                 radius = size.maxDimension * 0.62f,
-                                            )
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Description,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = badgeIconTint,
-                                )
-                            }
-                        }
-
-                        // Minimal precision status dot indicating ready fixed output
-                        if (dotScale > 0.01f) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .align(Alignment.TopEnd)
-                                    .graphicsLayer {
-                                        scaleX = dotScale
-                                        scaleY = dotScale
+                                            ),
+                                            radius = size.maxDimension * 0.62f,
+                                        )
                                     }
-                                    .clip(CircleShape)
-                                    .background(colors.headerSurface)
-                                    .padding(1.25.dp)
-                                    .clip(CircleShape)
-                                    .background(activeIndicatorColor),
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = badgeIconTint,
                             )
                         }
                     }
