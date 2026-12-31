@@ -1,11 +1,20 @@
 package com.example.notefix.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -14,12 +23,16 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -29,11 +42,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,19 +71,28 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Full-screen maximum view modal for Export Studio PDF pages, PNG cards, or Long PNGs.
  * Supports smooth pinch-to-zoom, panning when zoomed, double-tap zoom toggle,
- * and synced page navigation.
+ * quick 1x/2x/3x magnification controls with live custom zoom readout, and page navigation.
  */
 @Composable
 fun FullscreenPreviewDialog(
@@ -88,6 +112,22 @@ fun FullscreenPreviewDialog(
 
     var currentZoomScale by remember { mutableFloatStateOf(1f) }
     var currentPan by remember { mutableStateOf(Offset.Zero) }
+    var activeContainerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val applyZoomPreset: (Float) -> Unit = { target ->
+        val next = target.coerceIn(1f, 4f)
+        currentZoomScale = next
+        if (next <= 1.01f) {
+            currentPan = Offset.Zero
+        } else {
+            val maxX = (activeContainerSize.width * (next - 1f)) / 2f
+            val maxY = (activeContainerSize.height * (next - 1f)) / 2f
+            currentPan = Offset(
+                x = currentPan.x.coerceIn(-maxX, maxX),
+                y = currentPan.y.coerceIn(-maxY, maxY),
+            )
+        }
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         currentZoomScale = 1f
@@ -118,7 +158,7 @@ fun FullscreenPreviewDialog(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(top = 64.dp, bottom = if (safePageCount > 1) 72.dp else 20.dp, start = 8.dp, end = 8.dp),
+                        .padding(top = 64.dp, bottom = 84.dp, start = 8.dp, end = 8.dp),
                 ) { pageIdx ->
                     val bmp = pages.getOrNull(pageIdx)
                     val imgBmp = remember(bmp) {
@@ -140,16 +180,20 @@ fun FullscreenPreviewDialog(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .onSizeChanged { containerSize = it }
+                                .onSizeChanged {
+                                    containerSize = it
+                                    if (isActivePage) {
+                                        activeContainerSize = it
+                                    }
+                                }
                                 .pointerInput(isActivePage) {
                                     if (!isActivePage) return@pointerInput
                                     detectTapGestures(
                                         onDoubleTap = {
                                             if (currentZoomScale > 1.05f) {
-                                                currentZoomScale = 1f
-                                                currentPan = Offset.Zero
+                                                applyZoomPreset(1f)
                                             } else {
-                                                currentZoomScale = 2.2f
+                                                applyZoomPreset(2f)
                                             }
                                         },
                                     )
@@ -209,16 +253,18 @@ fun FullscreenPreviewDialog(
                             .fillMaxSize()
                             .statusBarsPadding()
                             .navigationBarsPadding()
-                            .padding(top = 64.dp, bottom = 16.dp, start = 8.dp, end = 8.dp)
-                            .onSizeChanged { containerSize = it }
+                            .padding(top = 64.dp, bottom = 84.dp, start = 8.dp, end = 8.dp)
+                            .onSizeChanged {
+                                containerSize = it
+                                activeContainerSize = it
+                            }
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onDoubleTap = {
                                         if (currentZoomScale > 1.05f) {
-                                            currentZoomScale = 1f
-                                            currentPan = Offset.Zero
+                                            applyZoomPreset(1f)
                                         } else {
-                                            currentZoomScale = 2f
+                                            applyZoomPreset(2f)
                                         }
                                     },
                                 )
@@ -311,20 +357,21 @@ fun FullscreenPreviewDialog(
                 }
             }
 
-            // Bottom page switcher when viewing multi-page documents
-            if (isPagedMode && safePageCount > 1) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            // Floating bottom magnification bar with optional prev/next page arrows
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp, start = 12.dp, end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isPagedMode && safePageCount > 1) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xCC1E2024),
+                        color = Color(0xE021211E),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        modifier = Modifier.size(56.dp),
                     ) {
                         IconButton(
                             onClick = {
@@ -333,34 +380,31 @@ fun FullscreenPreviewDialog(
                                 }
                             },
                             enabled = pagerState.currentPage > 0,
-                            modifier = Modifier.testTag("fullscreen_prev_page"),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("fullscreen_prev_page"),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
                                 contentDescription = stringResource(R.string.cd_prev_page),
-                                tint = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.35f),
+                                tint = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.32f),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0xCC1E2024),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                    ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1} / $safePageCount",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
+                }
+
+                FullscreenZoomControlPill(
+                    currentScale = currentZoomScale,
+                    onSelectPreset = applyZoomPreset,
+                )
+
+                if (isPagedMode && safePageCount > 1) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xCC1E2024),
+                        color = Color(0xE021211E),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        modifier = Modifier.size(56.dp),
                     ) {
                         IconButton(
                             onClick = {
@@ -369,15 +413,167 @@ fun FullscreenPreviewDialog(
                                 }
                             },
                             enabled = pagerState.currentPage < safePageCount - 1,
-                            modifier = Modifier.testTag("fullscreen_next_page"),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("fullscreen_next_page"),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                                 contentDescription = stringResource(R.string.cd_next_page),
-                                tint = if (pagerState.currentPage < safePageCount - 1) Color.White else Color.White.copy(alpha = 0.35f),
+                                tint = if (pagerState.currentPage < safePageCount - 1) Color.White else Color.White.copy(alpha = 0.32f),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private val ZOOM_PRESETS = listOf(1f, 2f, 3f)
+private val ZOOM_SEGMENT_WIDTH = 54.dp
+private val ZOOM_SEGMENT_HEIGHT = 48.dp
+private val ZOOM_ACTIVE_PILL_COLOR = Color(0xFFEEECE7)
+private val ZOOM_ACTIVE_TEXT_COLOR = Color(0xFF1A1918)
+
+@Composable
+private fun FullscreenZoomControlPill(
+    currentScale: Float,
+    onSelectPreset: (Float) -> Unit,
+) {
+    val activePresetIndex = ZOOM_PRESETS.indexOfFirst { abs(currentScale - it) < 0.04f }
+    val isCustomZoom = activePresetIndex < 0
+    val customLabel = remember(currentScale) {
+        String.format(Locale.US, "%.1f×", currentScale)
+    }
+
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (activePresetIndex >= 0) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "zoom_active_pill_alpha",
+    )
+    val indicatorOffsetDp by animateFloatAsState(
+        targetValue = if (activePresetIndex >= 0) {
+            activePresetIndex * ZOOM_SEGMENT_WIDTH.value
+        } else {
+            0f
+        },
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 560f),
+        label = "zoom_active_pill_offset",
+    )
+
+    val resetZoomCd = stringResource(R.string.cd_reset_zoom)
+
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xE021211E),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = Modifier
+            .height(56.dp)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                // Sliding warm-white active capsule when snapped to 1x, 2x, or 3x
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (indicatorOffsetDp.dp.toPx()).roundToInt(),
+                                y = 0,
+                            )
+                        }
+                        .width(ZOOM_SEGMENT_WIDTH)
+                        .height(ZOOM_SEGMENT_HEIGHT)
+                        .graphicsLayer { alpha = indicatorAlpha }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(ZOOM_ACTIVE_PILL_COLOR),
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ZOOM_PRESETS.forEachIndexed { idx, preset ->
+                        val isSelected = idx == activePresetIndex
+                        val label = "${preset.toInt()}×"
+                        val zoomCd = stringResource(R.string.cd_zoom_level, label)
+                        val textColor by animateColorAsState(
+                            targetValue = if (isSelected) ZOOM_ACTIVE_TEXT_COLOR else Color.White.copy(alpha = 0.74f),
+                            animationSpec = tween(durationMillis = 140),
+                            label = "zoom_preset_color_$idx",
+                        )
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .width(ZOOM_SEGMENT_WIDTH)
+                                .height(ZOOM_SEGMENT_HEIGHT)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(
+                                    role = Role.Tab,
+                                    onClick = { onSelectPreset(preset) },
+                                )
+                                .semantics {
+                                    contentDescription = zoomCd
+                                    selected = isSelected
+                                }
+                                .testTag("fullscreen_zoom_${preset.toInt()}x"),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = textColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Live readout chip when pinch-zoomed between or above presets (e.g. 1.3x)
+            AnimatedVisibility(
+                visible = isCustomZoom,
+                enter = fadeIn(tween(140)) + expandHorizontally(expandFrom = Alignment.Start),
+                exit = fadeOut(tween(110)) + shrinkHorizontally(shrinkTowards = Alignment.Start),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(ZOOM_SEGMENT_HEIGHT)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClick = { onSelectPreset(1f) },
+                        )
+                        .semantics { contentDescription = resetZoomCd }
+                        .padding(start = 6.dp, end = 12.dp)
+                        .testTag("fullscreen_zoom_custom_readout"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ZoomIn,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.70f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = customLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                    )
                 }
             }
         }
