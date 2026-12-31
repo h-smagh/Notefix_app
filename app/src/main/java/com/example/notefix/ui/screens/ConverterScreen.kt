@@ -2,6 +2,11 @@ package com.example.notefix.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -59,6 +66,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -241,6 +252,26 @@ private fun InputEditorPane(
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val shape = RoundedCornerShape(16.dp)
+    val focusRequester = remember { FocusRequester() }
+    var isFocused by remember { mutableStateOf(false) }
+    val showEmptyPrompt = rawInput.isEmpty() && !isFocused
+
+    val blinkTransition = rememberInfiniteTransition(label = "placeholder_cursor_blink")
+    val cursorAlpha by blinkTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 1060
+                1f at 0
+                1f at 520
+                0f at 530
+                0f at 1050
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "cursor_alpha",
+    )
 
     Surface(
         modifier = modifier,
@@ -250,20 +281,35 @@ private fun InputEditorPane(
         border = BorderStroke(1.dp, cs.outline),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Pane header
+            // Pane header with subtle warm linen code icon well
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.headerSurface)
-                    .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                    .heightIn(min = 42.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cs.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Code,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.raw_note_label),
                         style = MaterialTheme.typography.labelLarge,
@@ -283,56 +329,67 @@ private fun InputEditorPane(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = onPaste,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("paste_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentPaste,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = cs.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.paste_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = onClear,
-                        enabled = hasContent,
-                        modifier = Modifier.testTag("clear_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.clear_label),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
-                        )
+                if (!showEmptyPrompt) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = onPaste,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("paste_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentPaste,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = cs.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.paste_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            onClick = onClear,
+                            enabled = hasContent,
+                            modifier = Modifier.testTag("clear_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.clear_label),
+                                modifier = Modifier.size(18.dp),
+                                tint = if (hasContent) cs.onSurfaceVariant else colors.textMuted.copy(alpha = 0.4f),
+                            )
+                        }
                     }
                 }
             }
 
             HorizontalDivider(color = cs.outline, thickness = 1.dp)
 
-            // Monospace editor field
+            // Editor canvas with centered reference-style empty prompt and blinking cursor
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 210.dp, max = 380.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(14.dp),
+                    .heightIn(min = 216.dp, max = 380.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        focusRequester.requestFocus()
+                    },
+                contentAlignment = Alignment.TopStart,
             ) {
                 BasicTextField(
                     value = rawInput,
                     onValueChange = onChangeInput,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 180.dp)
+                        .heightIn(min = 216.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { isFocused = it.isFocused }
                         .testTag("raw_note_input"),
                     textStyle = TextStyle(
                         fontFamily = JetBrainsMonoFamily,
@@ -340,22 +397,114 @@ private fun InputEditorPane(
                         lineHeight = 20.sp,
                         color = colors.textBody,
                     ),
-                    cursorBrush = SolidColor(cs.primary),
+                    cursorBrush = SolidColor(if (rawInput.isEmpty() && isFocused) Color.Transparent else cs.primary),
                     decorationBox = { innerTextField ->
-                        if (rawInput.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.input_placeholder),
-                                style = TextStyle(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 20.sp,
-                                    color = colors.textMuted,
-                                ),
-                            )
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            if (rawInput.isEmpty() && isFocused) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.input_placeholder),
+                                        style = TextStyle(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 20.sp,
+                                            color = colors.textMuted,
+                                        ),
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.75.dp)
+                                            .height(16.dp)
+                                            .clip(RoundedCornerShape(1.dp))
+                                            .background(cs.primary.copy(alpha = cursorAlpha)),
+                                    )
+                                }
+                            }
+                            innerTextField()
                         }
-                        innerTextField()
                     },
                 )
+
+                if (showEmptyPrompt) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center)
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(cs.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentPaste,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = cs.onSurface,
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.input_empty_title),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = cs.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = stringResource(R.string.input_empty_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Button(
+                            onClick = onPaste,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.primary,
+                                contentColor = cs.onPrimary,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("paste_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentPaste,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.paste_from_clipboard),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

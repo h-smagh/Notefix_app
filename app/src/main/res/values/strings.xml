@@ -29,7 +29,10 @@
 
     <string name="raw_note_label">Raw NotebookLM note</string>
     <string name="fixed_note_label">Fixed note</string>
-    <string name="input_placeholder">Paste here</string>
+    <string name="input_placeholder">Type text here</string>
+    <string name="input_empty_title">Paste your NotebookLM note</string>
+    <string name="input_empty_subtitle">or tap anywhere to start typing</string>
+    <string name="paste_from_clipboard">Paste from clipboard</string>
     <string name="paste_label">Paste</string>
     <string name="clear_label">Clear</string>
     <string name="preview_label">Preview</string>
