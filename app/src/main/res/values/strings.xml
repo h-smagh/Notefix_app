@@ -86,6 +86,8 @@
     <string name="cd_prev_page">Previous page</string>
     <string name="cd_next_page">Next page</string>
     <string name="cd_image_preview">Image export preview</string>
+    <string name="cd_expand_preview">Open full-screen preview</string>
+    <string name="cd_collapse_preview">Close full-screen preview</string>
 
     <string name="editor_selected_count">%1$d of %2$d selected</string>
     <string name="editor_export_selected">Export Selected (%1$d)</string>

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
@@ -69,7 +71,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -92,8 +93,8 @@ import com.example.notefix.data.ExportPaperStyle
 import com.example.notefix.data.ExportTextSize
 import com.example.notefix.data.NoteExporter
 import com.example.notefix.engine.NoteBlock
-import com.example.notefix.ui.components.AlbumRailPager
 import com.example.notefix.ui.components.BitmapMagnifierTarget
+import com.example.notefix.ui.components.FullscreenPreviewDialog
 import com.example.notefix.ui.components.MagnifierLensOverlay
 import com.example.notefix.ui.components.rememberMagnifierLensState
 import com.example.notefix.ui.theme.CinzelFamily
@@ -137,6 +138,7 @@ fun ExportStudioScreen(
     var pngPreview by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(false) }
     var isTouchLensActive by remember { mutableStateOf(false) }
+    var showFullscreenPreview by remember { mutableStateOf(false) }
     val lensState = rememberMagnifierLensState(
         zoomFactor = 1.8f,
         lensSize = 184.dp,
@@ -377,22 +379,68 @@ fun ExportStudioScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(344.dp)
-                                        .graphicsLayer { clip = false },
+                                        .height(324.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (previewPages.isNotEmpty()) {
-                                        AlbumRailPager(
-                                            pagerState = pagerState,
-                                            pages = previewPages,
-                                            pageAspectRatio = aspect,
-                                            counterLabel = counterLabel,
-                                            lensState = lensState,
-                                            isTouchLensActive = isTouchLensActive,
-                                            onTouchLensActiveChange = { isTouchLensActive = it },
-                                            sleeveHeight = 304.dp,
+                                        HorizontalPager(
+                                            state = pagerState,
+                                            userScrollEnabled = !isTouchLensActive,
                                             modifier = Modifier.fillMaxSize(),
-                                        )
+                                        ) { pageIdx ->
+                                            val bmp = previewPages.getOrNull(pageIdx)
+                                            val imgBmp = remember(bmp) {
+                                                if (bmp != null && !bmp.isRecycled) bmp.asImageBitmap() else null
+                                            }
+                                            Box(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (imgBmp != null) {
+                                                    val pageShape = RoundedCornerShape(10.dp)
+                                                    val isCurrentPage = pageIdx == pagerState.currentPage
+                                                    val pageContent: @Composable () -> Unit = {
+                                                        Surface(
+                                                            shape = pageShape,
+                                                            color = cs.surface,
+                                                            border = BorderStroke(1.dp, cs.outline),
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .shadow(10.dp, pageShape)
+                                                                .clip(pageShape),
+                                                        ) {
+                                                            Image(
+                                                                bitmap = imgBmp,
+                                                                contentDescription = "$counterLabel ${pageIdx + 1} preview",
+                                                                contentScale = ContentScale.Fit,
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .height(312.dp)
+                                                            .aspectRatio(aspect),
+                                                    ) {
+                                                        if (isCurrentPage) {
+                                                            BitmapMagnifierTarget(
+                                                                bitmap = imgBmp,
+                                                                lensState = lensState,
+                                                                backdropColor = cs.surfaceVariant,
+                                                                ariaLabel = "$counterLabel ${pageIdx + 1} zoom lens",
+                                                                touchRequiresLongPress = true,
+                                                                onTouchLensActiveChange = { isTouchLensActive = it },
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            ) {
+                                                                pageContent()
+                                                            }
+                                                        } else {
+                                                            pageContent()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     } else {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(28.dp),
@@ -405,8 +453,8 @@ fun ExportStudioScreen(
                                             shape = CircleShape,
                                             color = cs.surface.copy(alpha = 0.9f),
                                             modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(8.dp),
+                                                .align(Alignment.TopStart)
+                                                .padding(6.dp),
                                         ) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier
@@ -415,6 +463,33 @@ fun ExportStudioScreen(
                                                 strokeWidth = 2.dp,
                                                 color = cs.primary,
                                             )
+                                        }
+                                    }
+                                    if (previewPages.isNotEmpty()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = cs.surface.copy(alpha = 0.92f),
+                                            border = BorderStroke(1.dp, cs.outline),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(2.dp),
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    lensState.dismissHover()
+                                                    lensState.dismissTouch()
+                                                    isTouchLensActive = false
+                                                    showFullscreenPreview = true
+                                                },
+                                                modifier = Modifier.testTag("studio_expand_preview_button"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.OpenInFull,
+                                                    contentDescription = stringResource(R.string.cd_expand_preview),
+                                                    tint = cs.onSurface,
+                                                    modifier = Modifier.size(19.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -469,15 +544,6 @@ fun ExportStudioScreen(
                                         }
                                     }
                                 }
-                                Text(
-                                    text = if (pageCount > 1) {
-                                        "Hold page to zoom 1.8×  •  Tap fanned pages to flip"
-                                    } else {
-                                        "Hold page to zoom 1.8×"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textMuted,
-                                )
                             }
 
                             else -> {
@@ -538,8 +604,8 @@ fun ExportStudioScreen(
                                             shape = CircleShape,
                                             color = cs.surface.copy(alpha = 0.9f),
                                             modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(8.dp),
+                                                .align(Alignment.TopStart)
+                                                .padding(6.dp),
                                         ) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier
@@ -548,6 +614,33 @@ fun ExportStudioScreen(
                                                 strokeWidth = 2.dp,
                                                 color = cs.primary,
                                             )
+                                        }
+                                    }
+                                    if (pngPreview != null) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = cs.surface.copy(alpha = 0.92f),
+                                            border = BorderStroke(1.dp, cs.outline),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(2.dp),
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    lensState.dismissHover()
+                                                    lensState.dismissTouch()
+                                                    isTouchLensActive = false
+                                                    showFullscreenPreview = true
+                                                },
+                                                modifier = Modifier.testTag("studio_expand_preview_button"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.OpenInFull,
+                                                    contentDescription = stringResource(R.string.cd_expand_preview),
+                                                    tint = cs.onSurface,
+                                                    modifier = Modifier.size(19.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -573,11 +666,6 @@ fun ExportStudioScreen(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                     )
                                 }
-                                Text(
-                                    text = "Scroll to view all sections  •  Hold to zoom 1.8×",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textMuted,
-                                )
                             }
                         }
                     }
@@ -980,6 +1068,23 @@ fun ExportStudioScreen(
         }
     }
     MagnifierLensOverlay(state = lensState)
+    if (showFullscreenPreview && config.format != ExportFormat.NOTE) {
+        val aspect = config.pageSize.widthPt.toFloat() / config.pageSize.heightPt.toFloat()
+        FullscreenPreviewDialog(
+            isPagedMode = isPagedMode,
+            pages = previewPages,
+            longPng = pngPreview,
+            pageAspectRatio = aspect,
+            counterLabel = counterLabel,
+            initialPage = pagerState.currentPage,
+            onPageChanged = { newPage ->
+                if (newPage != pagerState.currentPage && newPage in 0 until pageCount) {
+                    scope.launch { pagerState.scrollToPage(newPage) }
+                }
+            },
+            onDismiss = { showFullscreenPreview = false },
+        )
+    }
     }
 }
 
