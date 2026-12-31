@@ -45,7 +45,7 @@
     <string name="toggle_dark_mode_cd">Switch to dark mode</string>
 
     <string name="empty_output_title">Your fixed note appears here</string>
-    <string name="empty_output_body">Switch between Preview, Text, or HTML once you paste.</string>
+    <string name="empty_output_body">Switch between Unicode, HTML, or Markdown once you paste.</string>
     <string name="stats_no_latex">No LaTeX formatting detected — ready to copy as plain text.</string>
     <string name="hint_unicode">Ready to paste into NotebookLM editable notes</string>
     <string name="hint_richtext">Copies HTML tables, bold, and sup/sub tags</string>
