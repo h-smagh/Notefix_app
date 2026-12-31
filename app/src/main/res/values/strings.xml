@@ -306,4 +306,10 @@
     <string name="editor_outline_count_single">1 heading</string>
     <string name="editor_outline_count_plural">%1$d headings</string>
     <string name="editor_outline_empty">Add a Heading block to build a jumpable outline.</string>
+
+    <string name="loading_cd">Loading NoteFix</string>
+    <string name="loading_tagline">Clean notes, typeset locally</string>
+    <string name="loading_state_raw">RAW LATEX</string>
+    <string name="loading_state_clean">CLEAN UNICODE</string>
+    <string name="loading_counter">%1$d / %2$d</string>
 </resources>

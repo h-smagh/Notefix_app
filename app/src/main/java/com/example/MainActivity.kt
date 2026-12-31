@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -85,6 +87,8 @@ import com.example.notefix.ui.NoteFixViewModel
 import com.example.notefix.ui.components.DockDestination
 import com.example.notefix.ui.components.DockOrientation
 import com.example.notefix.ui.components.FloatingDock
+import com.example.notefix.ui.components.LoadingMorphMath
+import com.example.notefix.ui.components.NoteFixLoadingScreen
 import com.example.notefix.ui.components.ThemeRevealController
 import com.example.notefix.ui.components.ThemeRevealHost
 import com.example.notefix.ui.screens.BlockEditorScreen
@@ -107,6 +111,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: NoteFixViewModel = viewModel()
             val state by vm.uiState.collectAsStateWithLifecycle()
+            val launchScreenCompleted by vm.launchScreenCompleted.collectAsStateWithLifecycle()
+            var isFirstFrameReady by remember { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                isFirstFrameReady = true
+            }
 
             LaunchedEffect(state.darkMode) {
                 if (state.darkMode) {
@@ -128,12 +138,36 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            ThemeRevealHost { revealController ->
-                NoteFixTheme(darkTheme = state.darkMode) {
-                    NoteFixApp(
-                        viewModel = vm,
-                        revealController = revealController,
-                    )
+            NoteFixTheme(darkTheme = state.darkMode) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ThemeRevealHost { revealController ->
+                        NoteFixApp(
+                            viewModel = vm,
+                            revealController = revealController,
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = !launchScreenCompleted,
+                        enter = EnterTransition.None,
+                        exit = fadeOut(
+                            animationSpec = tween(
+                                durationMillis = LoadingMorphMath.EXIT_FADE_DURATION_MS,
+                                easing = FastOutSlowInEasing,
+                            ),
+                        ) + scaleOut(
+                            targetScale = 1.03f,
+                            animationSpec = tween(
+                                durationMillis = LoadingMorphMath.EXIT_FADE_DURATION_MS,
+                                easing = FastOutSlowInEasing,
+                            ),
+                        ),
+                    ) {
+                        NoteFixLoadingScreen(
+                            isReady = state.isInitialStateLoaded && isFirstFrameReady,
+                            onFinished = { vm.markLaunchScreenCompleted() },
+                        )
+                    }
                 }
             }
         }

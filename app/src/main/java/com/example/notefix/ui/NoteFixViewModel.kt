@@ -56,6 +56,7 @@ data class NoteFixUiState(
     val exportFromPersonalNote: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val isInitialStateLoaded: Boolean = false,
 ) {
 
     val isEditingPersonalNote: Boolean
@@ -202,10 +203,18 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 documentTitle = EditableItemHelper.deriveTitle(initialResult.blocks),
                 exportConfig = savedExportConfig,
                 personalNotes = savedPersonalNotes,
+                isInitialStateLoaded = true,
             )
         }
     )
     val uiState: StateFlow<NoteFixUiState> = _uiState.asStateFlow()
+
+    private val _launchScreenCompleted = MutableStateFlow(false)
+    val launchScreenCompleted: StateFlow<Boolean> = _launchScreenCompleted.asStateFlow()
+
+    fun markLaunchScreenCompleted() {
+        _launchScreenCompleted.value = true
+    }
 
     private fun nextItemId(): Long = itemIdCounter++
 
