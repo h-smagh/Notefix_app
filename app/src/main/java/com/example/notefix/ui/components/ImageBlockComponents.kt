@@ -438,8 +438,9 @@ fun ImageBlockPreview(
     val budgets = rememberImageBlockBudgets()
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val availableW = maxWidth
         val (drawW, drawH) = ImageBlockMath.fitImageSize(
-            maxWidth = maxWidth,
+            maxWidth = availableW,
             maxHeight = budgets.previewMaxHeight,
             widthFraction = widthFraction,
             displayAspect = displayAspect,
@@ -450,7 +451,7 @@ fun ImageBlockPreview(
         ) {
             Box(
                 modifier = Modifier
-                    .width(if (bitmap != null) drawW else maxWidth * widthFraction)
+                    .width(if (bitmap != null) drawW else availableW * widthFraction)
                     .clip(RoundedCornerShape(10.dp))
                     .background(cs.background)
                     .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
@@ -519,7 +520,7 @@ fun ImageBlockPreview(
                         color = cs.onSurfaceVariant,
                     ),
                     modifier = Modifier
-                        .width(if (bitmap != null) drawW else maxWidth * widthFraction)
+                        .width(if (bitmap != null) drawW else availableW * widthFraction)
                         .padding(top = 6.dp),
                 )
             }
@@ -1069,7 +1070,8 @@ internal fun VisualImageBlockEditor(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(120f)
+                val availableW = maxWidth
+                val trackWidthPx = with(density) { availableW.toPx() }.coerceAtLeast(120f)
                 val frameAlignment = when {
                     widthPct >= 100 -> Alignment.Center
                     state.imageAlign == ImageAlign.LEFT -> Alignment.CenterStart
@@ -1081,7 +1083,7 @@ internal fun VisualImageBlockEditor(
                 val showRightEdge = widthPct >= 100 || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.LEFT
 
                 val (drawW, drawH) = ImageBlockMath.fitImageSize(
-                    maxWidth = maxWidth,
+                    maxWidth = availableW,
                     maxHeight = budgets.editMaxHeight,
                     widthFraction = frameWidthFraction,
                     displayAspect = displayAspect,
@@ -1096,7 +1098,7 @@ internal fun VisualImageBlockEditor(
                     contentAlignment = frameAlignment,
                 ) {
                     Box(
-                        modifier = Modifier.width(if (bitmap != null) drawW else maxWidth * frameWidthFraction),
+                        modifier = Modifier.width(if (bitmap != null) drawW else availableW * frameWidthFraction),
                     ) {
                         Box(
                             modifier = Modifier
