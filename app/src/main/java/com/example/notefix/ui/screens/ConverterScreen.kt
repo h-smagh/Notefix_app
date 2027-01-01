@@ -20,6 +20,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -65,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,8 +86,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -119,8 +129,29 @@ fun ConverterScreen(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
     val shineProgress = rememberShineBorderProgress()
     var plainCopied by remember { mutableStateOf(false) }
+
+    // Watch root window IME visibility directly so dismissing the keyboard clears input focus
+    DisposableEffect(view, focusManager) {
+        var wasImeVisible = ViewCompat.getRootWindowInsets(view)
+            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            val isImeVisible = ViewCompat.getRootWindowInsets(view)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            if (wasImeVisible && !isImeVisible) {
+                focusManager.clearFocus()
+            }
+            wasImeVisible = isImeVisible
+        }
+        view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose {
+            view.viewTreeObserver.removeOnGlobalLayoutListener(listener)
+        }
+    }
 
     LaunchedEffect(plainCopied) {
         if (plainCopied) {
@@ -131,13 +162,23 @@ fun ConverterScreen(
 
     val emptyClipboardMsg = stringResource(R.string.snackbar_nothing_to_paste)
 
-    Column(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 84.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                }
+            },
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 84.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         // Hero intro (collapses subtitle once content is pasted so working panes sit higher)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -260,6 +301,7 @@ fun ConverterScreen(
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
         )
+        }
     }
 }
 
@@ -299,11 +341,6 @@ private fun InputEditorPane(
         label = "input_border_color",
     )
     val borderWidth = if (isFocused) 1.5.dp else 1.dp
-    val cardColor by animateColorAsState(
-        targetValue = if (isFocused) cs.surface else cs.surface.copy(alpha = 0.88f),
-        animationSpec = tween(durationMillis = 260),
-        label = "input_card_color",
-    )
 
     val blinkTransition = rememberInfiniteTransition(label = "placeholder_cursor_blink")
     val cursorAlpha by blinkTransition.animateFloat(
@@ -332,9 +369,9 @@ private fun InputEditorPane(
             maxAlpha = shineAlpha,
         ),
         shape = shape,
-        color = cardColor,
-        tonalElevation = if (isFocused) 2.dp else 0.dp,
-        shadowElevation = if (isFocused) 2.dp else 1.dp,
+        color = cs.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp,
         border = BorderStroke(borderWidth, borderColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
