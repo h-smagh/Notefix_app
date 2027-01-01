@@ -225,7 +225,12 @@ object EditableItemHelper {
             )
         )
         EditableItemKind.EQUATION -> listOf(NoteBlock.MathBlock(spans = emptyList()))
-        EditableItemKind.IMAGE -> listOf(NoteBlock.Image(uri = ""))
+        EditableItemKind.IMAGE -> listOf(
+            NoteBlock.Image(
+                uri = "",
+                widthPct = com.example.notefix.ui.components.ImageBlockMath.DEFAULT_NEW_WIDTH_PCT,
+            )
+        )
         EditableItemKind.DIVIDER -> listOf(NoteBlock.Divider)
     }
 

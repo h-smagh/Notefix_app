@@ -66,6 +66,20 @@ object NoteMediaStore {
         return if (file.exists() && file.isFile) file else null
     }
 
+    fun peekCachedBitmap(rawUri: String): Bitmap? {
+        val safeName = fileNameFromUri(rawUri)
+        if (safeName.isEmpty()) return null
+        return bitmapCache.get(safeName)?.takeIf { !it.isRecycled }
+    }
+
+    fun peekCachedAspectRatio(rawUri: String): Float? {
+        val safeName = fileNameFromUri(rawUri)
+        if (safeName.isEmpty()) return null
+        synchronized(aspectCache) {
+            return aspectCache[safeName]
+        }
+    }
+
     fun loadBitmap(context: Context, rawUri: String): Bitmap? {
         val safeName = fileNameFromUri(rawUri)
         if (safeName.isEmpty()) return null

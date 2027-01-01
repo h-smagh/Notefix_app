@@ -1214,9 +1214,10 @@ object NoteExporter {
                         val baseAspect = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.25f, 4f)
                         val cropAspect = (baseAspect * ((cr - cl).coerceIn(0.15f, 1f) / (cb - ct).coerceIn(0.15f, 1f))).coerceIn(0.18f, 6f)
                         val effectiveAspect = (cropAspect / stretchY).coerceIn(0.18f, 6f)
-                        var drawWidth = contentWidth * (widthPct / 100f)
+                        val maxHeight = contentWidth * 0.62f
+                        val unstretchedMaxW = minOf(contentWidth, maxHeight * cropAspect)
+                        var drawWidth = unstretchedMaxW * (widthPct / 100f)
                         var drawHeight = drawWidth / effectiveAspect
-                        val maxHeight = contentWidth * 1.15f
                         if (drawHeight > maxHeight) {
                             val capRatio = maxHeight / drawHeight
                             drawHeight = maxHeight

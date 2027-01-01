@@ -11,6 +11,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +47,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,8 +69,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -101,6 +100,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -129,9 +129,21 @@ data class StretchRatioPreset(
     val ratio: Float?,
 )
 
+enum class ResizeHandle(val dirX: Float, val dirY: Float, val isCorner: Boolean) {
+    NW(-1f, -1f, true),
+    NE(1f, -1f, true),
+    SW(-1f, 1f, true),
+    SE(1f, 1f, true),
+    LEFT(-1f, 0f, false),
+    RIGHT(1f, 0f, false),
+    TOP(0f, -1f, false),
+    BOTTOM(0f, 1f, false),
+}
+
 object ImageBlockMath {
     const val MIN_WIDTH_PCT = 30
     const val MAX_WIDTH_PCT = 100
+    const val DEFAULT_NEW_WIDTH_PCT = 75
     const val MIN_STRETCH_Y = 0.40f
     const val MAX_STRETCH_Y = 2.50f
     const val MIN_CROP_SPAN = 0.15f
@@ -260,6 +272,98 @@ object ImageBlockMath {
         )
     }
 
+    fun cornerResizeWidthPct(
+        startWidthPct: Int,
+        startWidthPx: Float,
+        startHeightPx: Float,
+        baseWidthPx: Float,
+        totalDx: Float,
+        totalDy: Float,
+        dirX: Float,
+        dirY: Float,
+        symmetric: Boolean,
+    ): Int {
+        val sym = if (symmetric) 2f else 1f
+        val safeW = max(startWidthPx, 20f)
+        val safeH = max(startHeightPx, 20f)
+        val safeBaseW = max(baseWidthPx, 40f)
+        // Orthogonal projection onto the aspect-locked corner ray (a, b) = (w / sym, h).
+        // Avoids discontinuous sign-flip jumps when dragging across the diagonal axis.
+        val a = safeW / sym
+        val b = safeH
+        val fx = totalDx * dirX
+        val fy = totalDy * dirY
+        val dScale = (fx * a + fy * b) / max(a * a + b * b, 1f)
+        val deltaPxW = dScale * safeW
+        return snapWidthPct(startWidthPct + (deltaPxW / safeBaseW) * 100f)
+    }
+
+    fun hitTestResizeHandle(
+        px: Float,
+        py: Float,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        cornerRadiusPx: Float,
+        edgeRadiusPx: Float,
+        allowLeft: Boolean,
+        allowRight: Boolean,
+    ): ResizeHandle? {
+        val corners = listOf(
+            Triple(ResizeHandle.NW, left, top),
+            Triple(ResizeHandle.NE, right, top),
+            Triple(ResizeHandle.SW, left, bottom),
+            Triple(ResizeHandle.SE, right, bottom),
+        )
+        var bestCorner: ResizeHandle? = null
+        var bestCornerDist = Float.MAX_VALUE
+        for ((handle, cx, cy) in corners) {
+            val d = hypot(px - cx, py - cy)
+            if (d <= cornerRadiusPx && d < bestCornerDist) {
+                bestCornerDist = d
+                bestCorner = handle
+            }
+        }
+        if (bestCorner != null) return bestCorner
+
+        val inset = minOf(8f, max(0f, (right - left) * 0.12f), max(0f, (bottom - top) * 0.12f))
+        val inX = px in (left + inset)..(right - inset)
+        val inY = py in (top + inset)..(bottom - inset)
+
+        var bestEdge: ResizeHandle? = null
+        var bestEdgeDist = Float.MAX_VALUE
+        if (inX) {
+            val dTop = abs(py - top)
+            if (dTop <= edgeRadiusPx && dTop < bestEdgeDist) {
+                bestEdgeDist = dTop
+                bestEdge = ResizeHandle.TOP
+            }
+            val dBottom = abs(py - bottom)
+            if (dBottom <= edgeRadiusPx && dBottom < bestEdgeDist) {
+                bestEdgeDist = dBottom
+                bestEdge = ResizeHandle.BOTTOM
+            }
+        }
+        if (inY) {
+            if (allowLeft) {
+                val dLeft = abs(px - left)
+                if (dLeft <= edgeRadiusPx && dLeft < bestEdgeDist) {
+                    bestEdgeDist = dLeft
+                    bestEdge = ResizeHandle.LEFT
+                }
+            }
+            if (allowRight) {
+                val dRight = abs(px - right)
+                if (dRight <= edgeRadiusPx && dRight < bestEdgeDist) {
+                    bestEdgeDist = dRight
+                    bestEdge = ResizeHandle.RIGHT
+                }
+            }
+        }
+        return bestEdge
+    }
+
     fun stretchWidthForEdgeDrag(
         startWidthPct: Int,
         startHeightPx: Float,
@@ -268,12 +372,12 @@ object ImageBlockMath {
         naturalAspect: Float,
         symmetric: Boolean,
     ): Pair<Int, Float> {
-        val safeTrack = max(trackWidthPx, 120f)
+        val safeTrack = max(trackWidthPx, 40f)
         val factor = if (symmetric) 2f else 1f
         val newWidthPct = (startWidthPct + (signedDeltaPx * factor / safeTrack) * 100f)
             .roundToInt()
             .coerceIn(MIN_WIDTH_PCT, MAX_WIDTH_PCT)
-        val newWidthPx = max((newWidthPct / 100f) * safeTrack, 40f)
+        val newWidthPx = max((newWidthPct / 100f) * safeTrack, 24f)
         val rawStretch = (startHeightPx * naturalAspect.coerceIn(0.18f, 6f)) / newWidthPx
         return newWidthPct to snapStretchY(rawStretch)
     }
@@ -290,22 +394,27 @@ object ImageBlockMath {
     }
 
     /**
-     * Fits an image frame inside [maxWidth] x [maxHeight] while preserving [displayAspect]
-     * strictly so tall/square/4:3 images never squash flat when hitting height caps on tablets.
+     * Scales [widthFraction] against the image's fitted unstretched 100% width inside
+     * [maxWidth] x [maxHeight], so portrait/square/tablet images respond immediately across
+     * the full 30%-100% range with zero height-cap dead zone while keeping vertical stretch responsive.
      */
     fun fitImageSize(
         maxWidth: Dp,
         maxHeight: Dp,
         widthFraction: Float,
         displayAspect: Float,
+        naturalAspect: Float = displayAspect,
     ): Pair<Dp, Dp> {
-        val safeAspect = displayAspect.coerceIn(0.18f, 6f)
+        val safeDisplayAspect = displayAspect.coerceIn(0.18f, 6f)
+        val safeNaturalAspect = naturalAspect.coerceIn(0.18f, 6f)
         val safeMaxW = maxWidth.coerceAtLeast(1.dp)
         val safeMaxH = maxHeight.coerceAtLeast(1.dp)
-        val requestedW = (safeMaxW * widthFraction.coerceIn(0.30f, 1f)).coerceAtLeast(1.dp)
-        val requestedH = requestedW / safeAspect
+        val safeFraction = widthFraction.coerceIn(0.30f, 1f)
+        val unstretchedMaxW = (safeMaxH * safeNaturalAspect).coerceAtMost(safeMaxW).coerceAtLeast(1.dp)
+        val requestedW = (unstretchedMaxW * safeFraction).coerceAtLeast(1.dp)
+        val requestedH = requestedW / safeDisplayAspect
         return if (requestedH > safeMaxH) {
-            val fittedW = (safeMaxH * safeAspect).coerceAtMost(safeMaxW).coerceAtLeast(1.dp)
+            val fittedW = (safeMaxH * safeDisplayAspect).coerceAtMost(safeMaxW).coerceAtLeast(1.dp)
             fittedW to safeMaxH
         } else {
             requestedW to requestedH
@@ -330,33 +439,58 @@ private fun rememberImageBlockBudgets(): ImageBlockBudgets {
     return remember(screenW, screenH) {
         when {
             isTablet && isLandscape -> ImageBlockBudgets(
-                previewMaxHeight = 520.dp.coerceAtMost((screenH * 0.62f).dp),
-                editMaxHeight = 480.dp.coerceAtMost((screenH * 0.58f).dp),
-                cropMaxHeight = 440.dp.coerceAtMost((screenH * 0.56f).dp),
+                previewMaxHeight = 340.dp.coerceAtMost((screenH * 0.44f).dp),
+                editMaxHeight = 340.dp.coerceAtMost((screenH * 0.42f).dp),
+                cropMaxHeight = 360.dp.coerceAtMost((screenH * 0.46f).dp),
                 zoomMaxHeight = (screenH * 0.84f).dp.coerceIn(320.dp, 960.dp),
             )
             isTablet -> ImageBlockBudgets(
-                previewMaxHeight = 560.dp.coerceAtMost((screenH * 0.56f).dp),
-                editMaxHeight = 540.dp.coerceAtMost((screenH * 0.52f).dp),
-                cropMaxHeight = 500.dp.coerceAtMost((screenH * 0.52f).dp),
+                previewMaxHeight = 380.dp.coerceAtMost((screenH * 0.36f).dp),
+                editMaxHeight = 380.dp.coerceAtMost((screenH * 0.35f).dp),
+                cropMaxHeight = 400.dp.coerceAtMost((screenH * 0.40f).dp),
                 zoomMaxHeight = (screenH * 0.84f).dp.coerceIn(320.dp, 960.dp),
             )
             else -> ImageBlockBudgets(
-                previewMaxHeight = 380.dp.coerceAtMost((screenH * 0.52f).dp),
-                editMaxHeight = 360.dp.coerceAtMost((screenH * 0.48f).dp),
-                cropMaxHeight = 340.dp.coerceAtMost((screenH * 0.46f).dp),
+                previewMaxHeight = 260.dp.coerceAtMost((screenH * 0.36f).dp),
+                editMaxHeight = 260.dp.coerceAtMost((screenH * 0.34f).dp),
+                cropMaxHeight = 280.dp.coerceAtMost((screenH * 0.40f).dp),
                 zoomMaxHeight = (screenH * 0.82f).dp.coerceIn(280.dp, 760.dp),
             )
         }
     }
 }
 
+private data class NoteMediaLoadState(
+    val bitmap: Bitmap?,
+    val aspectRatio: Float,
+    val isLoading: Boolean,
+)
+
 @Composable
-private fun rememberNoteMediaBitmap(uri: String): Pair<Bitmap?, Float> {
+private fun rememberNoteMediaBitmap(uri: String): NoteMediaLoadState {
     val context = LocalContext.current
-    return produceState<Pair<Bitmap?, Float>>(initialValue = null to 1.5f, key1 = uri) {
+    val initial = remember(uri) {
         if (uri.isBlank()) {
-            value = null to 1.5f
+            NoteMediaLoadState(bitmap = null, aspectRatio = 1.5f, isLoading = false)
+        } else {
+            val cachedBmp = NoteMediaStore.peekCachedBitmap(uri)
+            val cachedAspect = if (cachedBmp != null && cachedBmp.height > 0) {
+                (cachedBmp.width.toFloat() / cachedBmp.height.toFloat()).coerceIn(0.25f, 4f)
+            } else {
+                NoteMediaStore.peekCachedAspectRatio(uri) ?: 1.5f
+            }
+            NoteMediaLoadState(
+                bitmap = cachedBmp,
+                aspectRatio = cachedAspect,
+                isLoading = cachedBmp == null,
+            )
+        }
+    }
+    return produceState(initialValue = initial, key1 = uri) {
+        if (uri.isBlank()) {
+            value = NoteMediaLoadState(bitmap = null, aspectRatio = 1.5f, isLoading = false)
+        } else if (initial.bitmap != null) {
+            value = initial
         } else {
             value = withContext(Dispatchers.IO) {
                 val bmp = NoteMediaStore.loadBitmap(context, uri)
@@ -365,7 +499,7 @@ private fun rememberNoteMediaBitmap(uri: String): Pair<Bitmap?, Float> {
                 } else {
                     NoteMediaStore.loadAspectRatio(context, uri)
                 }
-                bmp to aspect
+                NoteMediaLoadState(bitmap = bmp, aspectRatio = aspect, isLoading = false)
             }
         }
     }.value
@@ -410,7 +544,7 @@ fun ImageBlockPreview(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
-    val (bitmap, naturalAspect) = rememberNoteMediaBitmap(block.uri)
+    val (bitmap, naturalAspect, isLoading) = rememberNoteMediaBitmap(block.uri)
     var showZoom by remember { mutableStateOf(false) }
 
     val widthFraction = (block.widthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT) / 100f)
@@ -431,8 +565,10 @@ fun ImageBlockPreview(
             maxHeight = budgets.previewMaxHeight,
             widthFraction = widthFraction,
             displayAspect = displayAspect,
+            naturalAspect = cropAspect,
         )
-        val isNarrower = if (bitmap != null) drawW < availableW - 1.dp else block.widthPct < 100
+        val hasSizedFrame = bitmap != null || isLoading
+        val isNarrower = if (hasSizedFrame) drawW < availableW - 1.dp else block.widthPct < 100
         val effectiveHorizAlign = when {
             !isNarrower -> Alignment.CenterHorizontally
             block.align == ImageAlign.LEFT -> Alignment.Start
@@ -451,7 +587,7 @@ fun ImageBlockPreview(
         ) {
             Box(
                 modifier = Modifier
-                    .width(if (bitmap != null) drawW else availableW * widthFraction)
+                    .width(if (hasSizedFrame) drawW else availableW * widthFraction)
                     .clip(RoundedCornerShape(10.dp))
                     .background(cs.background)
                     .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
@@ -483,6 +619,21 @@ fun ImageBlockPreview(
                             contentDescription = stringResource(R.string.cd_image_zoom),
                             tint = Color.White,
                             modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .width(drawW)
+                            .height(drawH.coerceAtLeast(88.dp))
+                            .background(cs.surfaceVariant.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Image,
+                            contentDescription = null,
+                            tint = colors.textMuted.copy(alpha = 0.45f),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 } else {
@@ -520,7 +671,7 @@ fun ImageBlockPreview(
                         color = cs.onSurfaceVariant,
                     ),
                     modifier = Modifier
-                        .width(if (bitmap != null) drawW else availableW * widthFraction)
+                        .width(if (hasSizedFrame) drawW else availableW * widthFraction)
                         .padding(top = 6.dp),
                 )
             }
@@ -919,7 +1070,7 @@ internal fun VisualImageBlockEditor(
         pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    val (bitmap, naturalAspect) = rememberNoteMediaBitmap(state.imageUri)
+    val (bitmap, naturalAspect, isLoading) = rememberNoteMediaBitmap(state.imageUri)
 
     if (state.isCroppingImage && bitmap != null) {
         ImageCropStage(
@@ -937,7 +1088,7 @@ internal fun VisualImageBlockEditor(
         return
     }
 
-    var dragHudText by remember { mutableStateOf<String?>(null) }
+    var activeHandle by remember { mutableStateOf<ResizeHandle?>(null) }
 
     val widthPct = state.imageWidthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
     val stretchY = state.imageStretchY.coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
@@ -957,8 +1108,6 @@ internal fun VisualImageBlockEditor(
     )
     val displayAspect = ImageBlockMath.effectiveAspectRatio(cropNaturalAspect, stretchY)
 
-    val latestWidthPct by rememberUpdatedState(widthPct)
-    val latestStretchY by rememberUpdatedState(stretchY)
     val latestAlign by rememberUpdatedState(state.imageAlign)
     val latestCropAspect by rememberUpdatedState(cropNaturalAspect)
 
@@ -1034,29 +1183,36 @@ internal fun VisualImageBlockEditor(
                 }
             }
         } else {
-            // Single BoxWithConstraints drives true live readout, stage, handles, and L/C/R alignment state
+            // Single BoxWithConstraints drives true live readout, stationary gesture stage, handles, and L/C/R alignment
             val budgets = rememberImageBlockBudgets()
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val outerMaxW = maxWidth
-                val stageW = (outerMaxW - 28.dp).coerceAtLeast(120.dp)
-                val trackWidthPx = with(density) { stageW.toPx() }.coerceAtLeast(120f)
-                val latestTrackWidthPx by rememberUpdatedState(trackWidthPx)
+                val stagePadH = 18.dp
+                val stagePadV = 16.dp
+                val stageW = (outerMaxW - stagePadH * 2).coerceAtLeast(120.dp)
                 val frameWidthFraction = widthPct / 100f
+
+                val unstretchedMaxW = (budgets.editMaxHeight * cropNaturalAspect)
+                    .coerceAtMost(stageW)
+                    .coerceAtLeast(1.dp)
+                val baseWidthPx = with(density) { unstretchedMaxW.toPx() }.coerceAtLeast(40f)
 
                 val (drawW, drawH) = ImageBlockMath.fitImageSize(
                     maxWidth = stageW,
                     maxHeight = budgets.editMaxHeight,
                     widthFraction = frameWidthFraction,
                     displayAspect = displayAspect,
+                    naturalAspect = cropNaturalAspect,
                 )
-                val effectiveWidthPct = if (bitmap != null) {
-                    ((drawW / stageW) * 100f).roundToInt().coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+                val hasSizedFrame = bitmap != null || isLoading
+                val effectiveWidthPct = if (hasSizedFrame) {
+                    ((drawW / unstretchedMaxW) * 100f)
+                        .roundToInt()
+                        .coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
                 } else {
                     widthPct
                 }
-                val isNarrower = if (bitmap != null) drawW < stageW - 2.dp else widthPct < 100
-                val latestEffectiveWidthPct by rememberUpdatedState(effectiveWidthPct)
-                val latestIsNarrower by rememberUpdatedState(isNarrower)
+                val isNarrower = if (hasSizedFrame) drawW < stageW - 2.dp else widthPct < 100
 
                 val frameAlignment = when {
                     !isNarrower -> Alignment.Center
@@ -1064,13 +1220,43 @@ internal fun VisualImageBlockEditor(
                     state.imageAlign == ImageAlign.RIGHT -> Alignment.CenterEnd
                     else -> Alignment.Center
                 }
-                val showLeftEdge = !isNarrower || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.RIGHT
-                val showRightEdge = !isNarrower || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.LEFT
+                val showLeftEdge = state.imageAlign != ImageAlign.LEFT
+                val showRightEdge = state.imageAlign != ImageAlign.RIGHT
 
-                val currentFrameWidthPx = with(density) { drawW.toPx() }.coerceAtLeast(40f)
-                val currentFrameHeightPx = with(density) { drawH.toPx() }.coerceAtLeast(40f)
+                val padHPx = with(density) { stagePadH.toPx() }
+                val padVPx = with(density) { stagePadV.toPx() }
+                val outerWPx = with(density) { outerMaxW.toPx() }
+                val currentFrameWidthPx = with(density) { drawW.toPx() }.coerceAtLeast(24f)
+                val currentFrameHeightPx = with(density) { drawH.toPx() }.coerceAtLeast(24f)
+                val stageInnerWPx = (outerWPx - padHPx * 2f).coerceAtLeast(currentFrameWidthPx)
+                val frameLeftPx = when (frameAlignment) {
+                    Alignment.CenterStart -> padHPx
+                    Alignment.CenterEnd -> padHPx + (stageInnerWPx - currentFrameWidthPx)
+                    else -> padHPx + (stageInnerWPx - currentFrameWidthPx) / 2f
+                }
+                val frameTopPx = padVPx
+                val frameRightPx = frameLeftPx + currentFrameWidthPx
+                val frameBottomPx = frameTopPx + currentFrameHeightPx
+
+                val latestCanResize by rememberUpdatedState(bitmap != null)
+                val latestEffectiveWidthPct by rememberUpdatedState(effectiveWidthPct)
+                val latestBaseWidthPx by rememberUpdatedState(baseWidthPx)
                 val latestFrameWidthPx by rememberUpdatedState(currentFrameWidthPx)
                 val latestFrameHeightPx by rememberUpdatedState(currentFrameHeightPx)
+                val latestFrameLeftPx by rememberUpdatedState(frameLeftPx)
+                val latestFrameTopPx by rememberUpdatedState(frameTopPx)
+                val latestFrameRightPx by rememberUpdatedState(frameRightPx)
+                val latestFrameBottomPx by rememberUpdatedState(frameBottomPx)
+                val latestShowLeftEdge by rememberUpdatedState(showLeftEdge)
+                val latestShowRightEdge by rememberUpdatedState(showRightEdge)
+
+                val dragHudText: String? = activeHandle?.let { handle ->
+                    when {
+                        handle.isCorner -> "Resize · $effectiveWidthPct%"
+                        handle == ResizeHandle.LEFT || handle == ResizeHandle.RIGHT -> "Stretch W · $effectiveWidthPct%"
+                        else -> String.format(Locale.US, "Stretch H · %.2f×", stretchY)
+                    }
+                }
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1105,15 +1291,110 @@ internal fun VisualImageBlockEditor(
                         }
                     }
 
-                    // Resizable / stretchable stage with 4 corner dots (resize) and 4 edge pills (stretch)
+                    val cornerHandleCd = stringResource(R.string.cd_image_resize_corner)
+                    val edgeHandleCd = stringResource(R.string.cd_image_stretch_edge)
+
+                    // Stationary outer stage hosts a single unified gesture detector so handles
+                    // never jitter, lose coordinates, or unmount mid-drag inside a LazyColumn.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .pointerInput(Unit) {
+                                val cornerHitPx = 28.dp.toPx()
+                                val edgeHitPx = 24.dp.toPx()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (!latestCanResize) return@awaitEachGesture
+                                    val hit = ImageBlockMath.hitTestResizeHandle(
+                                        px = down.position.x,
+                                        py = down.position.y,
+                                        left = latestFrameLeftPx,
+                                        top = latestFrameTopPx,
+                                        right = latestFrameRightPx,
+                                        bottom = latestFrameBottomPx,
+                                        cornerRadiusPx = cornerHitPx,
+                                        edgeRadiusPx = edgeHitPx,
+                                        allowLeft = latestShowLeftEdge,
+                                        allowRight = latestShowRightEdge,
+                                    ) ?: return@awaitEachGesture
+
+                                    down.consume()
+                                    val pointerId = down.id
+                                    val startFinger = down.position
+                                    val startPct = latestEffectiveWidthPct
+                                    val startW = latestFrameWidthPx
+                                    val startH = latestFrameHeightPx
+                                    val startBaseW = latestBaseWidthPx
+                                    val startCropAspect = latestCropAspect
+                                    val startSymmetric = latestAlign == ImageAlign.CENTER
+                                    var recordedUndo = false
+                                    activeHandle = hit
+
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                            if (!change.pressed) {
+                                                change.consume()
+                                                break
+                                            }
+                                            if (change.isConsumed) break
+                                            val totalDx = change.position.x - startFinger.x
+                                            val totalDy = change.position.y - startFinger.y
+                                            if (!recordedUndo && hypot(totalDx, totalDy) > 2f) {
+                                                state.recordImageGestureStart()
+                                                recordedUndo = true
+                                            }
+                                            if (recordedUndo) {
+                                                change.consume()
+                                                when {
+                                                    hit.isCorner -> {
+                                                        val nextPct = ImageBlockMath.cornerResizeWidthPct(
+                                                            startWidthPct = startPct,
+                                                            startWidthPx = startW,
+                                                            startHeightPx = startH,
+                                                            baseWidthPx = startBaseW,
+                                                            totalDx = totalDx,
+                                                            totalDy = totalDy,
+                                                            dirX = hit.dirX,
+                                                            dirY = hit.dirY,
+                                                            symmetric = startSymmetric,
+                                                        )
+                                                        state.setImageWidthLive(nextPct)
+                                                    }
+                                                    hit == ResizeHandle.LEFT || hit == ResizeHandle.RIGHT -> {
+                                                        val (nextPct, nextStretch) = ImageBlockMath.stretchWidthForEdgeDrag(
+                                                            startWidthPct = startPct,
+                                                            startHeightPx = startH,
+                                                            signedDeltaPx = totalDx * hit.dirX,
+                                                            trackWidthPx = startBaseW,
+                                                            naturalAspect = startCropAspect,
+                                                            symmetric = startSymmetric,
+                                                        )
+                                                        state.setImageWidthAndStretchLive(nextPct, nextStretch)
+                                                    }
+                                                    else -> {
+                                                        val nextStretch = ImageBlockMath.stretchHeightForEdgeDrag(
+                                                            startHeightPx = startH,
+                                                            signedDeltaPx = totalDy * hit.dirY,
+                                                            currentWidthPx = startW,
+                                                            naturalAspect = startCropAspect,
+                                                        )
+                                                        state.setImageStretchLive(nextStretch)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        activeHandle = null
+                                    }
+                                }
+                            }
+                            .padding(horizontal = stagePadH, vertical = stagePadV),
                         contentAlignment = frameAlignment,
                     ) {
                         Box(
-                            modifier = Modifier.width(if (bitmap != null) drawW else stageW * frameWidthFraction),
+                            modifier = Modifier.width(if (hasSizedFrame) drawW else stageW * frameWidthFraction),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1137,11 +1418,26 @@ internal fun VisualImageBlockEditor(
                                             .width(drawW)
                                             .height(drawH),
                                     )
+                                } else if (isLoading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(drawW)
+                                            .height(drawH.coerceAtLeast(88.dp))
+                                            .background(cs.surfaceVariant.copy(alpha = 0.45f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Image,
+                                            contentDescription = null,
+                                            tint = colors.textMuted.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 } else {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(140.dp),
+                                            .height(120.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -1181,230 +1477,78 @@ internal fun VisualImageBlockEditor(
                                 }
                             }
 
-                            val cornerHandleCd = stringResource(R.string.cd_image_resize_corner)
-                            val edgeHandleCd = stringResource(R.string.cd_image_stretch_edge)
-
-                            @Composable
-                            fun CornerDot(
-                                dirX: Float,
-                                dirY: Float,
-                                handleModifier: Modifier,
-                            ) {
-                                var handleRootOrigin by remember { mutableStateOf(Offset.Zero) }
-                                val latestRootOrigin by rememberUpdatedState(handleRootOrigin)
-                                var startFingerRoot by remember { mutableStateOf(Offset.Zero) }
-                                var startW by remember { mutableFloatStateOf(0f) }
-                                var startH by remember { mutableFloatStateOf(0f) }
-                                var startPct by remember { mutableStateOf(100) }
-                                var active by remember { mutableStateOf(false) }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = handleModifier
-                                        .size(32.dp)
-                                        .onGloballyPositioned { handleRootOrigin = it.positionInRoot() }
-                                        .semantics { contentDescription = cornerHandleCd }
-                                        .pointerInput(Unit) {
-                                            detectDragGestures(
-                                                onDragStart = { startLocal ->
-                                                    active = true
-                                                    startFingerRoot = latestRootOrigin + startLocal
-                                                    startPct = latestEffectiveWidthPct
-                                                    startW = latestFrameWidthPx
-                                                    startH = latestFrameHeightPx
-                                                    state.recordImageGestureStart()
-                                                    dragHudText = "Resize · $startPct%"
-                                                },
-                                                onDragEnd = {
-                                                    active = false
-                                                    dragHudText = null
-                                                },
-                                                onDragCancel = {
-                                                    active = false
-                                                    dragHudText = null
-                                                },
-                                                onDrag = { change, _ ->
-                                                    change.consume()
-                                                    val currentRoot = latestRootOrigin + change.position
-                                                    val totalDx = currentRoot.x - startFingerRoot.x
-                                                    val totalDy = currentRoot.y - startFingerRoot.y
-                                                    val sym = if (!latestIsNarrower || latestAlign == ImageAlign.CENTER) 2f else 1f
-                                                    val dx = totalDx * dirX * sym
-                                                    val dy = totalDy * dirY
-                                                    val deltaWFromY = dy * (startW / max(startH, 40f))
-                                                    val deltaPxW = if (abs(dx) >= abs(deltaWFromY)) dx else deltaWFromY
-                                                    val nextPct = ImageBlockMath.snapWidthPct(
-                                                        startPct + (deltaPxW / latestTrackWidthPx) * 100f,
-                                                    )
-                                                    state.setImageWidthLive(nextPct)
-                                                    dragHudText = "Resize · $nextPct%"
-                                                },
-                                            )
-                                        },
-                                ) {
+                            if (bitmap != null) {
+                                @Composable
+                                fun CornerVisual(handle: ResizeHandle, handleModifier: Modifier, xSign: Int, ySign: Int) {
+                                    val isActive = activeHandle == handle
+                                    val halfPx = with(density) { (if (isActive) 7.5.dp else 6.dp).roundToPx() }
                                     Box(
-                                        modifier = Modifier
-                                            .size(if (active) 15.dp else 12.dp)
+                                        modifier = handleModifier
+                                            .offset { IntOffset(xSign * halfPx, ySign * halfPx) }
+                                            .size(if (isActive) 15.dp else 12.dp)
+                                            .semantics { contentDescription = cornerHandleCd }
                                             .shadow(2.dp, CircleShape)
                                             .clip(CircleShape)
                                             .background(cs.primary)
                                             .border(2.5.dp, cs.surface, CircleShape),
                                     )
                                 }
-                            }
 
-                            val cornerOffPx = with(density) { 16.dp.roundToPx() }
-                            CornerDot(-1f, -1f, Modifier.align(Alignment.TopStart).offset { IntOffset(-cornerOffPx, -cornerOffPx) })
-                            CornerDot(1f, -1f, Modifier.align(Alignment.TopEnd).offset { IntOffset(cornerOffPx, -cornerOffPx) })
-                            CornerDot(-1f, 1f, Modifier.align(Alignment.BottomStart).offset { IntOffset(-cornerOffPx, cornerOffPx) })
-                            CornerDot(1f, 1f, Modifier.align(Alignment.BottomEnd).offset { IntOffset(cornerOffPx, cornerOffPx) })
+                                CornerVisual(ResizeHandle.NW, Modifier.align(Alignment.TopStart), -1, -1)
+                                CornerVisual(ResizeHandle.NE, Modifier.align(Alignment.TopEnd), 1, -1)
+                                CornerVisual(ResizeHandle.SW, Modifier.align(Alignment.BottomStart), -1, 1)
+                                CornerVisual(ResizeHandle.SE, Modifier.align(Alignment.BottomEnd), 1, 1)
 
-                            @Composable
-                            fun VerticalEdgePill(
-                                dirY: Float,
-                                handleModifier: Modifier,
-                            ) {
-                                var handleRootOrigin by remember { mutableStateOf(Offset.Zero) }
-                                val latestRootOrigin by rememberUpdatedState(handleRootOrigin)
-                                var startFingerRoot by remember { mutableStateOf(Offset.Zero) }
-                                var startH by remember { mutableFloatStateOf(0f) }
-                                var active by remember { mutableStateOf(false) }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = handleModifier
-                                        .width(56.dp)
-                                        .height(28.dp)
-                                        .onGloballyPositioned { handleRootOrigin = it.positionInRoot() }
-                                        .semantics { contentDescription = edgeHandleCd }
-                                        .pointerInput(Unit) {
-                                            detectDragGestures(
-                                                onDragStart = { startLocal ->
-                                                    active = true
-                                                    startFingerRoot = latestRootOrigin + startLocal
-                                                    startH = latestFrameHeightPx
-                                                    state.recordImageGestureStart()
-                                                    dragHudText = String.format(Locale.US, "Stretch H · %.2f×", latestStretchY)
-                                                },
-                                                onDragEnd = {
-                                                    active = false
-                                                    dragHudText = null
-                                                },
-                                                onDragCancel = {
-                                                    active = false
-                                                    dragHudText = null
-                                                },
-                                                onDrag = { change, _ ->
-                                                    change.consume()
-                                                    val currentRoot = latestRootOrigin + change.position
-                                                    val totalDy = currentRoot.y - startFingerRoot.y
-                                                    val nextStretch = ImageBlockMath.stretchHeightForEdgeDrag(
-                                                        startHeightPx = startH,
-                                                        signedDeltaPx = totalDy * dirY,
-                                                        currentWidthPx = latestFrameWidthPx,
-                                                        naturalAspect = latestCropAspect,
-                                                    )
-                                                    state.setImageStretchLive(nextStretch)
-                                                    dragHudText = String.format(Locale.US, "Stretch H · %.2f×", nextStretch)
-                                                },
-                                            )
-                                        },
-                                ) {
+                                @Composable
+                                fun VerticalEdgeVisual(handle: ResizeHandle, handleModifier: Modifier, ySign: Int) {
+                                    val isActive = activeHandle == handle
+                                    val halfHPx = with(density) { (if (isActive) 3.5.dp else 3.dp).roundToPx() }
                                     Box(
-                                        modifier = Modifier
-                                            .width(if (active) 34.dp else 30.dp)
-                                            .height(if (active) 7.dp else 6.dp)
+                                        modifier = handleModifier
+                                            .offset { IntOffset(0, ySign * halfHPx) }
+                                            .width(if (isActive) 34.dp else 30.dp)
+                                            .height(if (isActive) 7.dp else 6.dp)
+                                            .semantics { contentDescription = edgeHandleCd }
                                             .shadow(2.dp, CircleShape)
                                             .clip(CircleShape)
-                                            .background(if (active) cs.primary else cs.surface)
+                                            .background(if (isActive) cs.primary else cs.surface)
                                             .border(
                                                 width = 1.5.dp,
-                                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                                color = if (isActive) cs.primary else cs.onSurfaceVariant,
                                                 shape = CircleShape,
                                             ),
                                     )
                                 }
-                            }
 
-                            @Composable
-                            fun HorizontalEdgePill(
-                                dirX: Float,
-                                handleModifier: Modifier,
-                            ) {
-                                var handleRootOrigin by remember { mutableStateOf(Offset.Zero) }
-                                val latestRootOrigin by rememberUpdatedState(handleRootOrigin)
-                                var startFingerRoot by remember { mutableStateOf(Offset.Zero) }
-                                var startPct by remember { mutableStateOf(100) }
-                                var startH by remember { mutableFloatStateOf(0f) }
-                                var active by remember { mutableStateOf(false) }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = handleModifier
-                                        .width(28.dp)
-                                        .height(52.dp)
-                                        .onGloballyPositioned { handleRootOrigin = it.positionInRoot() }
-                                        .semantics { contentDescription = edgeHandleCd }
-                                        .pointerInput(Unit) {
-                                            detectDragGestures(
-                                                onDragStart = { startLocal ->
-                                                    active = true
-                                                    startFingerRoot = latestRootOrigin + startLocal
-                                                    startPct = latestEffectiveWidthPct
-                                                    startH = latestFrameHeightPx
-                                                    state.recordImageGestureStart()
-                                                    dragHudText = "Stretch W · $startPct%"
-                                                },
-                                                onDragEnd = {
-                                                    active = false
-                                                    dragHudText = null
-                                                },
-                                                onDragCancel = {
-                                                    active = false
-                                                    dragHudText = null
-                                                },
-                                                onDrag = { change, _ ->
-                                                    change.consume()
-                                                    val currentRoot = latestRootOrigin + change.position
-                                                    val totalDx = currentRoot.x - startFingerRoot.x
-                                                    val (nextPct, nextStretch) = ImageBlockMath.stretchWidthForEdgeDrag(
-                                                        startWidthPct = startPct,
-                                                        startHeightPx = startH,
-                                                        signedDeltaPx = totalDx * dirX,
-                                                        trackWidthPx = latestTrackWidthPx,
-                                                        naturalAspect = latestCropAspect,
-                                                        symmetric = !latestIsNarrower || latestAlign == ImageAlign.CENTER,
-                                                    )
-                                                    state.setImageWidthAndStretchLive(nextPct, nextStretch)
-                                                    dragHudText = "Stretch W · $nextPct%"
-                                                },
-                                            )
-                                        },
-                                ) {
+                                @Composable
+                                fun HorizontalEdgeVisual(handle: ResizeHandle, handleModifier: Modifier, xSign: Int) {
+                                    val isActive = activeHandle == handle
+                                    val halfWPx = with(density) { (if (isActive) 3.5.dp else 3.dp).roundToPx() }
                                     Box(
-                                        modifier = Modifier
-                                            .width(if (active) 7.dp else 6.dp)
-                                            .height(if (active) 32.dp else 28.dp)
+                                        modifier = handleModifier
+                                            .offset { IntOffset(xSign * halfWPx, 0) }
+                                            .width(if (isActive) 7.dp else 6.dp)
+                                            .height(if (isActive) 32.dp else 28.dp)
+                                            .semantics { contentDescription = edgeHandleCd }
                                             .shadow(2.dp, CircleShape)
                                             .clip(CircleShape)
-                                            .background(if (active) cs.primary else cs.surface)
+                                            .background(if (isActive) cs.primary else cs.surface)
                                             .border(
                                                 width = 1.5.dp,
-                                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                                color = if (isActive) cs.primary else cs.onSurfaceVariant,
                                                 shape = CircleShape,
                                             ),
                                     )
                                 }
-                            }
 
-                            val edgeOffPx = with(density) { 14.dp.roundToPx() }
-                            VerticalEdgePill(-1f, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, -edgeOffPx) })
-                            VerticalEdgePill(1f, Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, edgeOffPx) })
-                            if (showLeftEdge) {
-                                HorizontalEdgePill(-1f, Modifier.align(Alignment.CenterStart).offset { IntOffset(-edgeOffPx, 0) })
-                            }
-                            if (showRightEdge) {
-                                HorizontalEdgePill(1f, Modifier.align(Alignment.CenterEnd).offset { IntOffset(edgeOffPx, 0) })
+                                VerticalEdgeVisual(ResizeHandle.TOP, Modifier.align(Alignment.TopCenter), -1)
+                                VerticalEdgeVisual(ResizeHandle.BOTTOM, Modifier.align(Alignment.BottomCenter), 1)
+                                if (showLeftEdge) {
+                                    HorizontalEdgeVisual(ResizeHandle.LEFT, Modifier.align(Alignment.CenterStart), -1)
+                                }
+                                if (showRightEdge) {
+                                    HorizontalEdgeVisual(ResizeHandle.RIGHT, Modifier.align(Alignment.CenterEnd), 1)
+                                }
                             }
                         }
                     }

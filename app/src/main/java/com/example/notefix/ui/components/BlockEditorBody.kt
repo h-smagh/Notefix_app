@@ -165,7 +165,8 @@ internal class BlockEditorDraftState(
     var imageUri by mutableStateOf(initialImage?.uri.orEmpty())
     var imageCaption by mutableStateOf(initialImage?.caption.orEmpty())
     var imageWidthPct by mutableIntStateOf(
-        (initialImage?.widthPct ?: 100).coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+        (initialImage?.widthPct ?: ImageBlockMath.DEFAULT_NEW_WIDTH_PCT)
+            .coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
     )
     var imageAlign by mutableStateOf(initialImage?.align ?: ImageAlign.CENTER)
     var imageStretchY by mutableFloatStateOf(
@@ -693,7 +694,8 @@ internal class BlockEditorDraftState(
                 val img = blocks.firstOrNull { it is NoteBlock.Image } as? NoteBlock.Image
                 imageUri = img?.uri.orEmpty()
                 imageCaption = img?.caption.orEmpty()
-                imageWidthPct = (img?.widthPct ?: 100).coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+                imageWidthPct = (img?.widthPct ?: ImageBlockMath.DEFAULT_NEW_WIDTH_PCT)
+                    .coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
                 imageAlign = img?.align ?: ImageAlign.CENTER
                 imageStretchY = (img?.stretchY ?: 1f).coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
                 imageCropLeft = (img?.cropLeft ?: 0f).coerceIn(0f, 0.85f)
