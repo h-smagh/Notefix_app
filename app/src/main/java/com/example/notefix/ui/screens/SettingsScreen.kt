@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.FormatBold
@@ -52,9 +53,11 @@ fun SettingsScreen(
     options: FixOptions,
     themeTransitionFromCenter: Boolean,
     verticalDockOnWide: Boolean,
+    blockBorderEffectEnabled: Boolean,
     onChangeOptions: (FixOptions) -> Unit,
     onToggleTransitionFromCenter: (Boolean) -> Unit,
     onToggleVerticalDockOnWide: (Boolean) -> Unit,
+    onToggleBlockBorderEffect: (Boolean) -> Unit,
     onResetOptions: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -209,6 +212,34 @@ fun SettingsScreen(
                         testTag = "opt_vertical_dock_wide",
                         onToggle = {
                             onToggleVerticalDockOnWide(!verticalDockOnWide)
+                        },
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_section_editor),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textMuted,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.surface,
+                    shadowElevation = 1.5.dp,
+                    border = BorderStroke(1.dp, cs.outline),
+                ) {
+                    SettingToggleRow(
+                        icon = Icons.Outlined.AutoAwesome,
+                        title = stringResource(R.string.settings_block_border_effect_title),
+                        description = stringResource(R.string.settings_block_border_effect_desc),
+                        checked = blockBorderEffectEnabled,
+                        testTag = "opt_block_border_effect",
+                        onToggle = {
+                            onToggleBlockBorderEffect(!blockBorderEffectEnabled)
                         },
                     )
                 }

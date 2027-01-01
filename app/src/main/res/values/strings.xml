@@ -63,6 +63,9 @@
     <string name="settings_section_navigation">Navigation</string>
     <string name="settings_vertical_dock_title">Vertical dock on wide screens</string>
     <string name="settings_vertical_dock_desc">Float the dock vertically along the left side on tablets and landscape screens</string>
+    <string name="settings_section_editor">Editor</string>
+    <string name="settings_block_border_effect_title">Animated block borders</string>
+    <string name="settings_block_border_effect_desc">Show the moving light border effect around cards in Edit Blocks</string>
     <string name="snackbar_options_reset">Options reset to defaults</string>
 
     <string name="symbol_search_hint">Search alpha, \\pm, density…</string>

@@ -220,6 +220,7 @@ fun BlockEditorScreen(
     onDeleteNote: (() -> Unit)? = null,
     onShowMessage: (String) -> Unit = {},
     onShowUndoMessage: ((String, () -> Unit) -> Unit)? = null,
+    showBorderEffect: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -230,7 +231,11 @@ fun BlockEditorScreen(
     val focusManager = LocalFocusManager.current
     val titleFocusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
-    val shineProgress = rememberShineBorderProgress()
+    val shineProgress = if (showBorderEffect) {
+        rememberShineBorderProgress()
+    } else {
+        null
+    }
     val edgeThresholdPx = with(density) { 56.dp.toPx() }
     val scrollStepPx = with(density) { 12.dp.toPx() }
 
@@ -1561,7 +1566,8 @@ fun BlockEditorScreen(
                                 showDragHandle = !selectionMode && !isEditing && items.size > 1,
                                 dragHandleModifier = dragHandleModifier,
                                 convertHoverKind = convertHoverKind,
-                                shineProgress = { shineProgress.value },
+                                showBorderEffect = showBorderEffect,
+                                shineProgress = { shineProgress?.value ?: 0f },
                                 onToggleSelect = { onToggleSelect(item.id) },
                                 onStartEdit = {
                                     if (item.kind != EditableItemKind.DIVIDER && editingItemId != item.id) {
@@ -2038,6 +2044,7 @@ private fun EditableBlockCard(
     showDragHandle: Boolean,
     dragHandleModifier: Modifier,
     convertHoverKind: EditableItemKind?,
+    showBorderEffect: Boolean = true,
     shineProgress: () -> Float,
     onToggleSelect: () -> Unit,
     onStartEdit: () -> Unit,
@@ -2119,13 +2126,19 @@ private fun EditableBlockCard(
                     Modifier
                 }
             )
-            .shineBorder(
-                progress = shineProgress,
-                shineColor = shineColor,
-                cornerRadius = 12.dp,
-                borderWidth = shineWidth,
-                phaseOffset = blockPhase,
-                maxAlpha = shineAlpha,
+            .then(
+                if (showBorderEffect) {
+                    Modifier.shineBorder(
+                        progress = shineProgress,
+                        shineColor = shineColor,
+                        cornerRadius = 12.dp,
+                        borderWidth = shineWidth,
+                        phaseOffset = blockPhase,
+                        maxAlpha = shineAlpha,
+                    )
+                } else {
+                    Modifier
+                }
             ),
         shape = shape,
         color = cardColor,

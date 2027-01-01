@@ -97,6 +97,8 @@ import com.example.notefix.engine.OutputMode
 import com.example.notefix.ui.NoteFixUiState
 import com.example.notefix.ui.OutputViewMode
 import com.example.notefix.ui.components.NotePreview
+import com.example.notefix.ui.components.rememberShineBorderProgress
+import com.example.notefix.ui.components.shineBorder
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import kotlinx.coroutines.delay
@@ -117,6 +119,7 @@ fun ConverterScreen(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    val shineProgress = rememberShineBorderProgress()
     var plainCopied by remember { mutableStateOf(false) }
 
     LaunchedEffect(plainCopied) {
@@ -173,6 +176,7 @@ fun ConverterScreen(
                     emptyBodyHeight = emptyBodyHeight,
                     minBodyHeight = paneMinHeight,
                     maxBodyHeight = paneMaxHeight,
+                    shineProgress = { shineProgress.value },
                     onChangeInput = onChangeInput,
                     onPaste = {
                         val pasted = ClipboardHelper.readPlainText(context)
@@ -193,6 +197,7 @@ fun ConverterScreen(
                     plainCopied = plainCopied,
                     emptyBodyHeight = emptyBodyHeight,
                     minBodyHeight = paneMinHeight,
+                    shineProgress = { shineProgress.value },
                     onSelectViewMode = onSelectOutputViewMode,
                     onSelectOutputMode = onSelectOutputMode,
                     onCopyPlain = {
@@ -266,6 +271,7 @@ private fun InputEditorPane(
     emptyBodyHeight: androidx.compose.ui.unit.Dp,
     minBodyHeight: androidx.compose.ui.unit.Dp,
     maxBodyHeight: androidx.compose.ui.unit.Dp,
+    shineProgress: () -> Float,
     onChangeInput: (String) -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
@@ -277,6 +283,16 @@ private fun InputEditorPane(
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     val showEmptyPrompt = rawInput.isEmpty() && !isFocused
+
+    val isDarkMode = cs.background.luminance() < 0.5f
+    val shineColor = if (isDarkMode) Color.White else Color.Black
+    val shineWidth = if (isFocused) 1.6.dp else 1.25.dp
+    val shineAlpha = when {
+        isFocused && isDarkMode -> 0.90f
+        isFocused -> 0.78f
+        isDarkMode -> 0.56f
+        else -> 0.42f
+    }
 
     val blinkTransition = rememberInfiniteTransition(label = "placeholder_cursor_blink")
     val cursorAlpha by blinkTransition.animateFloat(
@@ -296,7 +312,14 @@ private fun InputEditorPane(
     )
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.shineBorder(
+            progress = shineProgress,
+            shineColor = shineColor,
+            cornerRadius = 16.dp,
+            borderWidth = shineWidth,
+            phaseOffset = 0f,
+            maxAlpha = shineAlpha,
+        ),
         shape = shape,
         color = cs.surface,
         shadowElevation = 2.dp,
@@ -545,6 +568,7 @@ private fun OutputViewerPane(
     plainCopied: Boolean,
     emptyBodyHeight: androidx.compose.ui.unit.Dp,
     minBodyHeight: androidx.compose.ui.unit.Dp,
+    shineProgress: () -> Float,
     onSelectViewMode: (OutputViewMode) -> Unit,
     onSelectOutputMode: (OutputMode) -> Unit,
     onCopyPlain: () -> Unit,
@@ -570,6 +594,15 @@ private fun OutputViewerPane(
 
     val isDark = cs.surface.luminance() < 0.5f
     val activeIndicatorColor = if (isDark) colors.successGlow else colors.success
+    val isDarkMode = cs.background.luminance() < 0.5f
+    val shineColor = if (isDarkMode) Color.White else Color.Black
+    val shineWidth = if (state.hasContent) 1.45.dp else 1.25.dp
+    val shineAlpha = when {
+        state.hasContent && isDarkMode -> 0.72f
+        state.hasContent -> 0.56f
+        isDarkMode -> 0.56f
+        else -> 0.42f
+    }
 
     val badgeIconTint by animateColorAsState(
         targetValue = if (state.hasContent) activeIndicatorColor else cs.onSurfaceVariant,
@@ -583,7 +616,14 @@ private fun OutputViewerPane(
     )
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.shineBorder(
+            progress = shineProgress,
+            shineColor = shineColor,
+            cornerRadius = 16.dp,
+            borderWidth = shineWidth,
+            phaseOffset = 0.5f,
+            maxAlpha = shineAlpha,
+        ),
         shape = shape,
         color = cs.surface,
         shadowElevation = 2.dp,

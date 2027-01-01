@@ -420,6 +420,7 @@ private fun NoteFixApp(
                 onInsertEmptyBlock = viewModel::addEmptyBlock,
                 onDiscardEmptyBlock = viewModel::discardEmptyNewItem,
                 fixOptions = state.options,
+                showBorderEffect = state.blockBorderEffectEnabled,
                 onOpenExportStudio = { viewModel.openExportStudio(fromEditor = true) },
                 isPinned = personalDraft?.pinned == true,
                 onTogglePin = personalDraft?.let { draft ->
@@ -679,9 +680,11 @@ private fun NoteFixApp(
                                 options = state.options,
                                 themeTransitionFromCenter = state.themeTransitionFromCenter,
                                 verticalDockOnWide = state.verticalDockOnWide,
+                                blockBorderEffectEnabled = state.blockBorderEffectEnabled,
                                 onChangeOptions = viewModel::updateOptions,
                                 onToggleTransitionFromCenter = viewModel::setThemeTransitionFromCenter,
                                 onToggleVerticalDockOnWide = viewModel::setVerticalDockOnWide,
+                                onToggleBlockBorderEffect = viewModel::setBlockBorderEffectEnabled,
                                 onResetOptions = viewModel::resetOptions,
                                 onShowMessage = showMessage,
                             )

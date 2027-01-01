@@ -43,6 +43,7 @@ data class NoteFixUiState(
     val darkMode: Boolean = false,
     val themeTransitionFromCenter: Boolean = false,
     val verticalDockOnWide: Boolean = true,
+    val blockBorderEffectEnabled: Boolean = true,
     val outputViewMode: OutputViewMode = OutputViewMode.PREVIEW,
     val result: FixResult = LatexFixer.fixNotebookNote("", FixOptions()),
     val documentTitle: String = "Fixed Note",
@@ -190,6 +191,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             val savedDark = store.loadDarkMode()
             val savedFromCenter = store.loadThemeTransitionFromCenter()
             val savedVerticalDockOnWide = store.loadVerticalDockOnWide()
+            val savedBlockBorderEffect = store.loadBlockBorderEffectEnabled()
             val savedExportConfig = store.loadExportConfig()
             val savedPersonalNotes = personalNotesStore.loadNotes()
             val initialResult = LatexFixer.fixNotebookNote(savedInput, savedOptions)
@@ -199,6 +201,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
                 darkMode = savedDark,
                 themeTransitionFromCenter = savedFromCenter,
                 verticalDockOnWide = savedVerticalDockOnWide,
+                blockBorderEffectEnabled = savedBlockBorderEffect,
                 result = initialResult,
                 documentTitle = EditableItemHelper.deriveTitle(initialResult.blocks),
                 exportConfig = savedExportConfig,
@@ -281,6 +284,11 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
     fun setVerticalDockOnWide(enabled: Boolean) {
         store.saveVerticalDockOnWide(enabled)
         _uiState.update { it.copy(verticalDockOnWide = enabled) }
+    }
+
+    fun setBlockBorderEffectEnabled(enabled: Boolean) {
+        store.saveBlockBorderEffectEnabled(enabled)
+        _uiState.update { it.copy(blockBorderEffectEnabled = enabled) }
     }
 
     fun resetOptions() {

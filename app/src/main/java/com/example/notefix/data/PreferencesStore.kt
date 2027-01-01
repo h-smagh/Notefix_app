@@ -62,6 +62,14 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_VERTICAL_DOCK_WIDE, enabled).apply()
     }
 
+    fun loadBlockBorderEffectEnabled(): Boolean {
+        return prefs.getBoolean(KEY_BLOCK_BORDER_EFFECT, true)
+    }
+
+    fun saveBlockBorderEffectEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BLOCK_BORDER_EFFECT, enabled).apply()
+    }
+
     fun loadExportConfig(): ExportConfig {
         val format = ExportFormat.entries.firstOrNull {
             it.name == prefs.getString(KEY_EXPORT_FORMAT, ExportFormat.PDF.name)
@@ -123,6 +131,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_DARK_MODE = "notefix_theme_v1"
         private const val KEY_THEME_TRANSITION_CENTER = "notefix_theme_transition_center_v1"
         private const val KEY_VERTICAL_DOCK_WIDE = "notefix_vertical_dock_wide_v1"
+        private const val KEY_BLOCK_BORDER_EFFECT = "notefix_block_border_effect_v1"
 
         private const val KEY_EXPORT_FORMAT = "notefix_export_format_v1"
         private const val KEY_EXPORT_IMAGE_LAYOUT = "notefix_export_image_layout_v1"
