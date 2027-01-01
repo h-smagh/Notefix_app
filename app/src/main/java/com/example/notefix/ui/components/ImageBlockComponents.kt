@@ -4,15 +4,15 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.FormatAlignCenter
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Refresh
@@ -59,13 +61,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -78,6 +82,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -97,12 +102,46 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+enum class CropHandle {
+    MOVE,
+    LEFT,
+    RIGHT,
+    TOP,
+    BOTTOM,
+    NW,
+    NE,
+    SW,
+    SE,
+}
+
+data class NormalizedCropRect(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 1f,
+    val bottom: Float = 1f,
+)
+
+data class StretchRatioPreset(
+    val key: String,
+    val label: String,
+    val ratio: Float?,
+)
+
 object ImageBlockMath {
     const val MIN_WIDTH_PCT = 30
     const val MAX_WIDTH_PCT = 100
     const val MIN_STRETCH_Y = 0.40f
     const val MAX_STRETCH_Y = 2.50f
+    const val MIN_CROP_SPAN = 0.15f
     private val WIDTH_SNAP_POINTS = intArrayOf(50, 75, 100)
+
+    val STRETCH_RATIO_PRESETS: List<StretchRatioPreset> = listOf(
+        StretchRatioPreset(key = "orig", label = "Orig", ratio = null),
+        StretchRatioPreset(key = "1:1", label = "1:1", ratio = 1f),
+        StretchRatioPreset(key = "4:3", label = "4:3", ratio = 4f / 3f),
+        StretchRatioPreset(key = "16:9", label = "16:9", ratio = 16f / 9f),
+        StretchRatioPreset(key = "3:2", label = "3:2", ratio = 3f / 2f),
+    )
 
     fun snapWidthPct(rawPct: Float): Int {
         val clamped = rawPct.roundToInt().coerceIn(MIN_WIDTH_PCT, MAX_WIDTH_PCT)
@@ -120,8 +159,24 @@ object ImageBlockMath {
 
     fun isStretched(stretchY: Float): Boolean = abs(stretchY - 1f) > 0.015f
 
-    fun effectiveAspectRatio(naturalAspect: Float, stretchY: Float): Float {
+    fun isCropped(left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        left > 0.005f || top > 0.005f || right < 0.995f || bottom < 0.995f
+
+    fun croppedNaturalAspect(
+        naturalAspect: Float,
+        cropLeft: Float,
+        cropTop: Float,
+        cropRight: Float,
+        cropBottom: Float,
+    ): Float {
         val safeNatural = naturalAspect.coerceIn(0.25f, 4f)
+        val cw = (cropRight - cropLeft).coerceIn(MIN_CROP_SPAN, 1f)
+        val ch = (cropBottom - cropTop).coerceIn(MIN_CROP_SPAN, 1f)
+        return (safeNatural * (cw / ch)).coerceIn(0.18f, 6f)
+    }
+
+    fun effectiveAspectRatio(naturalAspect: Float, stretchY: Float): Float {
+        val safeNatural = naturalAspect.coerceIn(0.18f, 6f)
         val safeStretch = stretchY.coerceIn(MIN_STRETCH_Y, MAX_STRETCH_Y)
         return (safeNatural / safeStretch).coerceIn(0.18f, 6f)
     }
@@ -133,6 +188,74 @@ object ImageBlockMath {
         } else {
             "$w%"
         }
+    }
+
+    fun keptAreaLabel(left: Float, top: Float, right: Float, bottom: Float): String {
+        val kw = ((right - left).coerceIn(MIN_CROP_SPAN, 1f) * 100f).roundToInt()
+        val kh = ((bottom - top).coerceIn(MIN_CROP_SPAN, 1f) * 100f).roundToInt()
+        return "$kw% × $kh%"
+    }
+
+    fun activeStretchRatioKey(displayAspect: Float, stretchY: Float): String? {
+        if (!isStretched(stretchY)) return "orig"
+        for (preset in STRETCH_RATIO_PRESETS) {
+            val target = preset.ratio ?: continue
+            if (abs(displayAspect - target) < 0.03f) return preset.key
+        }
+        return null
+    }
+
+    fun stretchForRatioPreset(croppedNaturalAspect: Float, targetRatio: Float?): Float {
+        if (targetRatio == null || targetRatio <= 0f) return 1f
+        return snapStretchY(croppedNaturalAspect.coerceIn(0.18f, 6f) / targetRatio)
+    }
+
+    fun applyCropDrag(
+        handle: CropHandle,
+        start: NormalizedCropRect,
+        dxNorm: Float,
+        dyNorm: Float,
+    ): NormalizedCropRect {
+        var l = start.left
+        var t = start.top
+        var r = start.right
+        var b = start.bottom
+        when (handle) {
+            CropHandle.MOVE -> {
+                val w = r - l
+                val h = b - t
+                l = (l + dxNorm).coerceIn(0f, (1f - w).coerceAtLeast(0f))
+                t = (t + dyNorm).coerceIn(0f, (1f - h).coerceAtLeast(0f))
+                r = l + w
+                b = t + h
+            }
+            CropHandle.LEFT -> l = (l + dxNorm).coerceIn(0f, (r - MIN_CROP_SPAN).coerceAtLeast(0f))
+            CropHandle.RIGHT -> r = (r + dxNorm).coerceIn((l + MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+            CropHandle.TOP -> t = (t + dyNorm).coerceIn(0f, (b - MIN_CROP_SPAN).coerceAtLeast(0f))
+            CropHandle.BOTTOM -> b = (b + dyNorm).coerceIn((t + MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+            CropHandle.NW -> {
+                l = (l + dxNorm).coerceIn(0f, (r - MIN_CROP_SPAN).coerceAtLeast(0f))
+                t = (t + dyNorm).coerceIn(0f, (b - MIN_CROP_SPAN).coerceAtLeast(0f))
+            }
+            CropHandle.NE -> {
+                r = (r + dxNorm).coerceIn((l + MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+                t = (t + dyNorm).coerceIn(0f, (b - MIN_CROP_SPAN).coerceAtLeast(0f))
+            }
+            CropHandle.SW -> {
+                l = (l + dxNorm).coerceIn(0f, (r - MIN_CROP_SPAN).coerceAtLeast(0f))
+                b = (b + dyNorm).coerceIn((t + MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+            }
+            CropHandle.SE -> {
+                r = (r + dxNorm).coerceIn((l + MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+                b = (b + dyNorm).coerceIn((t + MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+            }
+        }
+        return NormalizedCropRect(
+            left = l.coerceIn(0f, 1f),
+            top = t.coerceIn(0f, 1f),
+            right = r.coerceIn(0f, 1f),
+            bottom = b.coerceIn(0f, 1f),
+        )
     }
 
     fun stretchWidthForEdgeDrag(
@@ -149,7 +272,7 @@ object ImageBlockMath {
             .roundToInt()
             .coerceIn(MIN_WIDTH_PCT, MAX_WIDTH_PCT)
         val newWidthPx = max((newWidthPct / 100f) * safeTrack, 40f)
-        val rawStretch = (startHeightPx * naturalAspect.coerceIn(0.25f, 4f)) / newWidthPx
+        val rawStretch = (startHeightPx * naturalAspect.coerceIn(0.18f, 6f)) / newWidthPx
         return newWidthPct to snapStretchY(rawStretch)
     }
 
@@ -160,7 +283,7 @@ object ImageBlockMath {
         naturalAspect: Float,
     ): Float {
         val newHeightPx = max(startHeightPx + signedDeltaPx, 56f)
-        val naturalHeightPx = max(currentWidthPx / naturalAspect.coerceIn(0.25f, 4f), 30f)
+        val naturalHeightPx = max(currentWidthPx / naturalAspect.coerceIn(0.18f, 6f), 30f)
         return snapStretchY(newHeightPx / naturalHeightPx)
     }
 }
@@ -186,6 +309,38 @@ private fun rememberNoteMediaBitmap(uri: String): Pair<Bitmap?, Float> {
 }
 
 @Composable
+private fun CroppedBitmapCanvas(
+    bitmap: Bitmap,
+    cropLeft: Float,
+    cropTop: Float,
+    cropRight: Float,
+    cropBottom: Float,
+    modifier: Modifier = Modifier,
+) {
+    val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+    Canvas(modifier = modifier) {
+        if (bitmap.isRecycled || imageBitmap.width <= 0 || imageBitmap.height <= 0) return@Canvas
+        val cl = cropLeft.coerceIn(0f, 0.85f)
+        val ct = cropTop.coerceIn(0f, 0.85f)
+        val cr = cropRight.coerceIn((cl + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+        val cb = cropBottom.coerceIn((ct + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+        val sx = (cl * imageBitmap.width).roundToInt().coerceIn(0, imageBitmap.width - 1)
+        val sy = (ct * imageBitmap.height).roundToInt().coerceIn(0, imageBitmap.height - 1)
+        val sw = ((cr - cl) * imageBitmap.width).roundToInt().coerceIn(1, imageBitmap.width - sx)
+        val sh = ((cb - ct) * imageBitmap.height).roundToInt().coerceIn(1, imageBitmap.height - sy)
+        val dw = size.width.roundToInt().coerceAtLeast(1)
+        val dh = size.height.roundToInt().coerceAtLeast(1)
+        drawImage(
+            image = imageBitmap,
+            srcOffset = IntOffset(sx, sy),
+            srcSize = IntSize(sw, sh),
+            dstOffset = IntOffset.Zero,
+            dstSize = IntSize(dw, dh),
+        )
+    }
+}
+
+@Composable
 fun ImageBlockPreview(
     block: NoteBlock.Image,
     modifier: Modifier = Modifier,
@@ -208,7 +363,14 @@ fun ImageBlockPreview(
         block.align == ImageAlign.RIGHT -> TextAlign.End
         else -> TextAlign.Center
     }
-    val displayAspect = ImageBlockMath.effectiveAspectRatio(naturalAspect, block.stretchY)
+    val cropAspect = ImageBlockMath.croppedNaturalAspect(
+        naturalAspect = naturalAspect,
+        cropLeft = block.cropLeft,
+        cropTop = block.cropTop,
+        cropRight = block.cropRight,
+        cropBottom = block.cropBottom,
+    )
+    val displayAspect = ImageBlockMath.effectiveAspectRatio(cropAspect, block.stretchY)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -222,10 +384,12 @@ fun ImageBlockPreview(
                 .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
         ) {
             if (bitmap != null) {
-                Image(
-                    bitmap = remember(bitmap) { bitmap.asImageBitmap() },
-                    contentDescription = block.caption.ifBlank { stringResource(R.string.block_type_image_title) },
-                    contentScale = ContentScale.FillBounds,
+                CroppedBitmapCanvas(
+                    bitmap = bitmap,
+                    cropLeft = block.cropLeft,
+                    cropTop = block.cropTop,
+                    cropRight = block.cropRight,
+                    cropBottom = block.cropBottom,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(displayAspect)
@@ -240,9 +404,6 @@ fun ImageBlockPreview(
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0x9E141416))
                         .clickable(role = Role.Button) { showZoom = true }
-                        .semantics {
-                            contentDescription = "Zoom image"
-                        }
                         .testTag("image_block_zoom"),
                 ) {
                     Icon(
@@ -297,6 +458,10 @@ fun ImageBlockPreview(
         ImageZoomDialog(
             bitmap = bitmap,
             caption = block.caption,
+            cropLeft = block.cropLeft,
+            cropTop = block.cropTop,
+            cropRight = block.cropRight,
+            cropBottom = block.cropBottom,
             displayAspect = displayAspect,
             onDismiss = { showZoom = false },
         )
@@ -307,6 +472,10 @@ fun ImageBlockPreview(
 private fun ImageZoomDialog(
     bitmap: Bitmap,
     caption: String,
+    cropLeft: Float,
+    cropTop: Float,
+    cropRight: Float,
+    cropBottom: Float,
     displayAspect: Float,
     onDismiss: () -> Unit,
 ) {
@@ -345,10 +514,12 @@ private fun ImageZoomDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Image(
-                    bitmap = remember(bitmap) { bitmap.asImageBitmap() },
-                    contentDescription = caption.ifBlank { stringResource(R.string.block_type_image_title) },
-                    contentScale = ContentScale.FillBounds,
+                CroppedBitmapCanvas(
+                    bitmap = bitmap,
+                    cropLeft = cropLeft,
+                    cropTop = cropTop,
+                    cropRight = cropRight,
+                    cropBottom = cropBottom,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(displayAspect)
@@ -365,6 +536,269 @@ private fun ImageZoomDialog(
                             fontStyle = FontStyle.Italic,
                             color = Color(0xD9FFFFFF),
                         ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageCropStage(
+    bitmap: Bitmap,
+    naturalAspect: Float,
+    cropLeft: Float,
+    cropTop: Float,
+    cropRight: Float,
+    cropBottom: Float,
+    onCropChange: (NormalizedCropRect) -> Unit,
+    onResetCrop: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val isDark = cs.background.luminance() < 0.5f
+    val scrimColor = if (isDark) Color(0xA809090B) else Color(0x8A1A1918)
+    val cropHandleCd = stringResource(R.string.cd_image_crop_handle)
+
+    var isDraggingAny by remember { mutableStateOf(false) }
+    val latestCrop by rememberUpdatedState(NormalizedCropRect(cropLeft, cropTop, cropRight, cropBottom))
+    val cropped = ImageBlockMath.isCropped(cropLeft, cropTop, cropRight, cropBottom)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Hint + compact kept-area readout (starts at 100% × 100%)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.image_block_crop_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(cs.surfaceVariant)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = ImageBlockMath.keptAreaLabel(cropLeft, cropTop, cropRight, cropBottom),
+                    style = TextStyle(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    ),
+                )
+            }
+        }
+
+        // Full original image stage with dim scrim, rule-of-thirds grid, L-brackets, and edge trim bars
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = cs.background,
+            border = BorderStroke(1.dp, cs.outline),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val maxStageW = maxWidth
+                val maxStageH = 300.dp
+                val safeAspect = naturalAspect.coerceIn(0.25f, 4f)
+                val targetW = (maxStageH * safeAspect).coerceAtMost(maxStageW)
+                val targetH = targetW / safeAspect
+                val density = LocalDensity.current
+                val stageWpx = with(density) { targetW.toPx() }.coerceAtLeast(40f)
+                val stageHpx = with(density) { targetH.toPx() }.coerceAtLeast(40f)
+
+                Box(
+                    modifier = Modifier
+                        .width(targetW)
+                        .height(targetH)
+                        .clip(RoundedCornerShape(4.dp)),
+                ) {
+                    // Base full image
+                    CroppedBitmapCanvas(
+                        bitmap = bitmap,
+                        cropLeft = 0f,
+                        cropTop = 0f,
+                        cropRight = 1f,
+                        cropBottom = 1f,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    // Scrim + crop border + rule-of-thirds grid + crisp white L-brackets & edge bars
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val lPx = cropLeft * size.width
+                        val tPx = cropTop * size.height
+                        val rPx = cropRight * size.width
+                        val bPx = cropBottom * size.height
+                        val cw = rPx - lPx
+                        val ch = bPx - tPx
+
+                        // Dim 4 exterior strips around the crop box
+                        if (tPx > 0f) {
+                            drawRect(scrimColor, Offset.Zero, Size(size.width, tPx))
+                        }
+                        if (bPx < size.height) {
+                            drawRect(scrimColor, Offset(0f, bPx), Size(size.width, size.height - bPx))
+                        }
+                        if (lPx > 0f && ch > 0f) {
+                            drawRect(scrimColor, Offset(0f, tPx), Size(lPx, ch))
+                        }
+                        if (rPx < size.width && ch > 0f) {
+                            drawRect(scrimColor, Offset(rPx, tPx), Size(size.width - rPx, ch))
+                        }
+
+                        // Rule-of-thirds grid inside crop window
+                        val gridAlpha = if (isDraggingAny) 0.55f else 0.28f
+                        val gridStroke = 1.dp.toPx()
+                        drawLine(Color.White.copy(alpha = gridAlpha), Offset(lPx + cw / 3f, tPx), Offset(lPx + cw / 3f, bPx), gridStroke)
+                        drawLine(Color.White.copy(alpha = gridAlpha), Offset(lPx + 2f * cw / 3f, tPx), Offset(lPx + 2f * cw / 3f, bPx), gridStroke)
+                        drawLine(Color.White.copy(alpha = gridAlpha), Offset(lPx, tPx + ch / 3f), Offset(rPx, tPx + ch / 3f), gridStroke)
+                        drawLine(Color.White.copy(alpha = gridAlpha), Offset(lPx, tPx + 2f * ch / 3f), Offset(rPx, tPx + 2f * ch / 3f), gridStroke)
+
+                        // White crisp outline
+                        drawRect(
+                            color = Color.White.copy(alpha = 0.92f),
+                            topLeft = Offset(lPx, tPx),
+                            size = Size(cw, ch),
+                            style = Stroke(width = 1.5.dp.toPx()),
+                        )
+
+                        // Corner L-brackets
+                        val arm = 16.dp.toPx().coerceAtMost(cw * 0.35f).coerceAtMost(ch * 0.35f)
+                        val thick = 3.5.dp.toPx()
+                        val bracketColor = Color.White
+                        // NW
+                        drawRect(bracketColor, Offset(lPx, tPx), Size(arm, thick))
+                        drawRect(bracketColor, Offset(lPx, tPx), Size(thick, arm))
+                        // NE
+                        drawRect(bracketColor, Offset(rPx - arm, tPx), Size(arm, thick))
+                        drawRect(bracketColor, Offset(rPx - thick, tPx), Size(thick, arm))
+                        // SW
+                        drawRect(bracketColor, Offset(lPx, bPx - thick), Size(arm, thick))
+                        drawRect(bracketColor, Offset(lPx, bPx - arm), Size(thick, arm))
+                        // SE
+                        drawRect(bracketColor, Offset(rPx - arm, bPx - thick), Size(arm, thick))
+                        drawRect(bracketColor, Offset(rPx - thick, bPx - arm), Size(thick, arm))
+
+                        // Centered edge trim bars
+                        val barLong = 24.dp.toPx().coerceAtMost(cw * 0.4f).coerceAtMost(ch * 0.4f)
+                        val cx = lPx + cw / 2f
+                        val cy = tPx + ch / 2f
+                        drawRoundRect(bracketColor, Offset(cx - barLong / 2f, tPx), Size(barLong, thick), CornerRadius(thick))
+                        drawRoundRect(bracketColor, Offset(cx - barLong / 2f, bPx - thick), Size(barLong, thick), CornerRadius(thick))
+                        drawRoundRect(bracketColor, Offset(lPx, cy - barLong / 2f), Size(thick, barLong), CornerRadius(thick))
+                        drawRoundRect(bracketColor, Offset(rPx - thick, cy - barLong / 2f), Size(thick, barLong), CornerRadius(thick))
+                    }
+
+                    // Single unified gesture detector mapping touch start unambiguously to a CropHandle enum
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .semantics { contentDescription = cropHandleCd }
+                            .pointerInput(stageWpx, stageHpx) {
+                                var activeHandle = CropHandle.MOVE
+                                var startRect = NormalizedCropRect()
+                                var accumX = 0f
+                                var accumY = 0f
+                                val hitCornerPx = 30.dp.toPx()
+                                val hitEdgePx = 24.dp.toPx()
+
+                                detectDragGestures(
+                                    onDragStart = { startOffset ->
+                                        startRect = latestCrop
+                                        accumX = 0f
+                                        accumY = 0f
+                                        val lPx = startRect.left * stageWpx
+                                        val tPx = startRect.top * stageHpx
+                                        val rPx = startRect.right * stageWpx
+                                        val bPx = startRect.bottom * stageHpx
+
+                                        val nearLeft = abs(startOffset.x - lPx) <= hitCornerPx
+                                        val nearRight = abs(startOffset.x - rPx) <= hitCornerPx
+                                        val nearTop = abs(startOffset.y - tPx) <= hitCornerPx
+                                        val nearBottom = abs(startOffset.y - bPx) <= hitCornerPx
+
+                                        activeHandle = when {
+                                            nearLeft && nearTop -> CropHandle.NW
+                                            nearRight && nearTop -> CropHandle.NE
+                                            nearLeft && nearBottom -> CropHandle.SW
+                                            nearRight && nearBottom -> CropHandle.SE
+                                            abs(startOffset.x - lPx) <= hitEdgePx && startOffset.y in tPx..bPx -> CropHandle.LEFT
+                                            abs(startOffset.x - rPx) <= hitEdgePx && startOffset.y in tPx..bPx -> CropHandle.RIGHT
+                                            abs(startOffset.y - tPx) <= hitEdgePx && startOffset.x in lPx..rPx -> CropHandle.TOP
+                                            abs(startOffset.y - bPx) <= hitEdgePx && startOffset.x in lPx..rPx -> CropHandle.BOTTOM
+                                            else -> CropHandle.MOVE
+                                        }
+                                        isDraggingAny = true
+                                    },
+                                    onDragEnd = { isDraggingAny = false },
+                                    onDragCancel = { isDraggingAny = false },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        accumX += dragAmount.x
+                                        accumY += dragAmount.y
+                                        val updated = ImageBlockMath.applyCropDrag(
+                                            handle = activeHandle,
+                                            start = startRect,
+                                            dxNorm = accumX / stageWpx,
+                                            dyNorm = accumY / stageHpx,
+                                        )
+                                        onCropChange(updated)
+                                    },
+                                )
+                            },
+                    )
+                }
+            }
+        }
+
+        // Minimal Crop footer: non-destructive note + Reset
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.image_block_crop_footer_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+            )
+            Surface(
+                onClick = { if (cropped) onResetCrop() },
+                shape = RoundedCornerShape(8.dp),
+                color = cs.surfaceVariant,
+                modifier = Modifier
+                    .height(34.dp)
+                    .alpha(if (cropped) 1f else 0.4f)
+                    .testTag("image_crop_reset_btn"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.image_block_reset),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
                     )
                 }
             }
@@ -401,17 +835,47 @@ internal fun VisualImageBlockEditor(
     }
 
     val (bitmap, naturalAspect) = rememberNoteMediaBitmap(state.imageUri)
+
+    if (state.isCroppingImage && bitmap != null) {
+        ImageCropStage(
+            bitmap = bitmap,
+            naturalAspect = naturalAspect,
+            cropLeft = state.draftCropLeft,
+            cropTop = state.draftCropTop,
+            cropRight = state.draftCropRight,
+            cropBottom = state.draftCropBottom,
+            onCropChange = { rect ->
+                state.setDraftCropLive(rect.left, rect.top, rect.right, rect.bottom)
+            },
+            onResetCrop = { state.resetDraftCrop() },
+        )
+        return
+    }
+
     var dragHudText by remember { mutableStateOf<String?>(null) }
 
     val widthPct = state.imageWidthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
     val stretchY = state.imageStretchY.coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
     val stretched = ImageBlockMath.isStretched(stretchY)
-    val displayAspect = ImageBlockMath.effectiveAspectRatio(naturalAspect, stretchY)
+    val cropped = ImageBlockMath.isCropped(
+        state.imageCropLeft,
+        state.imageCropTop,
+        state.imageCropRight,
+        state.imageCropBottom,
+    )
+    val cropNaturalAspect = ImageBlockMath.croppedNaturalAspect(
+        naturalAspect = naturalAspect,
+        cropLeft = state.imageCropLeft,
+        cropTop = state.imageCropTop,
+        cropRight = state.imageCropRight,
+        cropBottom = state.imageCropBottom,
+    )
+    val displayAspect = ImageBlockMath.effectiveAspectRatio(cropNaturalAspect, stretchY)
 
     val latestWidthPct by rememberUpdatedState(widthPct)
     val latestStretchY by rememberUpdatedState(stretchY)
     val latestAlign by rememberUpdatedState(state.imageAlign)
-    val latestNaturalAspect by rememberUpdatedState(naturalAspect)
+    val latestCropAspect by rememberUpdatedState(cropNaturalAspect)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -528,8 +992,8 @@ internal fun VisualImageBlockEditor(
                     else -> Alignment.Center
                 }
                 val frameWidthFraction = widthPct / 100f
-                val showLeftEdge = state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.RIGHT
-                val showRightEdge = state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.LEFT
+                val showLeftEdge = widthPct >= 100 || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.RIGHT
+                val showRightEdge = widthPct >= 100 || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.LEFT
 
                 val currentFrameWidthPx = trackWidthPx * frameWidthFraction
                 val currentFrameHeightPx = (currentFrameWidthPx / displayAspect).coerceAtMost(with(density) { 360.dp.toPx() })
@@ -541,7 +1005,6 @@ internal fun VisualImageBlockEditor(
                     Box(
                         modifier = Modifier.fillMaxWidth(frameWidthFraction),
                     ) {
-                        // Image frame
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -554,10 +1017,12 @@ internal fun VisualImageBlockEditor(
                                 ),
                         ) {
                             if (bitmap != null) {
-                                Image(
-                                    bitmap = remember(bitmap) { bitmap.asImageBitmap() },
-                                    contentDescription = state.imageCaption.ifBlank { stringResource(R.string.block_type_image_title) },
-                                    contentScale = ContentScale.FillBounds,
+                                CroppedBitmapCanvas(
+                                    bitmap = bitmap,
+                                    cropLeft = state.imageCropLeft,
+                                    cropTop = state.imageCropTop,
+                                    cropRight = state.imageCropRight,
+                                    cropBottom = state.imageCropBottom,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(displayAspect)
@@ -610,7 +1075,6 @@ internal fun VisualImageBlockEditor(
                         val cornerHandleCd = stringResource(R.string.cd_image_resize_corner)
                         val edgeHandleCd = stringResource(R.string.cd_image_stretch_edge)
 
-                        // Helper for corner proportional resize
                         @Composable
                         fun CornerDot(
                             dirX: Float,
@@ -636,7 +1100,7 @@ internal fun VisualImageBlockEditor(
                                                 startPct = latestWidthPct
                                                 val w = trackWidthPx * (startPct / 100f)
                                                 startW = w
-                                                startH = w / ImageBlockMath.effectiveAspectRatio(latestNaturalAspect, latestStretchY)
+                                                startH = w / ImageBlockMath.effectiveAspectRatio(latestCropAspect, latestStretchY)
                                                 accumX = 0f
                                                 accumY = 0f
                                                 state.recordImageGestureStart()
@@ -685,7 +1149,6 @@ internal fun VisualImageBlockEditor(
                         CornerDot(-1f, 1f, Modifier.align(Alignment.BottomStart).offset { IntOffset(-cornerOffPx, cornerOffPx) })
                         CornerDot(1f, 1f, Modifier.align(Alignment.BottomEnd).offset { IntOffset(cornerOffPx, cornerOffPx) })
 
-                        // Helper for top/bottom horizontal edge pill (vertical stretch)
                         @Composable
                         fun VerticalEdgePill(
                             dirY: Float,
@@ -726,7 +1189,7 @@ internal fun VisualImageBlockEditor(
                                                     startHeightPx = startH,
                                                     signedDeltaPx = accumY * dirY,
                                                     currentWidthPx = wPx,
-                                                    naturalAspect = latestNaturalAspect,
+                                                    naturalAspect = latestCropAspect,
                                                 )
                                                 state.setImageStretchLive(nextStretch)
                                                 dragHudText = String.format(Locale.US, "Stretch H · %.2f×", nextStretch)
@@ -750,7 +1213,6 @@ internal fun VisualImageBlockEditor(
                             }
                         }
 
-                        // Helper for left/right vertical edge pill (horizontal stretch)
                         @Composable
                         fun HorizontalEdgePill(
                             dirX: Float,
@@ -793,7 +1255,7 @@ internal fun VisualImageBlockEditor(
                                                     startHeightPx = startH,
                                                     signedDeltaPx = accumX * dirX,
                                                     trackWidthPx = trackWidthPx,
-                                                    naturalAspect = latestNaturalAspect,
+                                                    naturalAspect = latestCropAspect,
                                                     symmetric = latestAlign == ImageAlign.CENTER,
                                                 )
                                                 state.setImageWidthAndStretchLive(nextPct, nextStretch)
@@ -826,6 +1288,89 @@ internal fun VisualImageBlockEditor(
                         }
                         if (showRightEdge) {
                             HorizontalEdgePill(1f, Modifier.align(Alignment.CenterEnd).offset { IntOffset(edgeOffPx, 0) })
+                        }
+                    }
+                }
+            }
+
+            // Stretch ratio chips (Orig / 1:1 / 4:3 / 16:9 / 3:2) + Left / Center / Right alignment buttons
+            val activeRatioKey = ImageBlockMath.activeStretchRatioKey(displayAspect, stretchY)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.image_block_ratio_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                    ImageBlockMath.STRETCH_RATIO_PRESETS.forEach { preset ->
+                        val active = activeRatioKey == preset.key
+                        Surface(
+                            onClick = {
+                                val nextStretch = ImageBlockMath.stretchForRatioPreset(cropNaturalAspect, preset.ratio)
+                                state.recordImageGestureStart()
+                                state.setImageStretchLive(nextStretch)
+                            },
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (active) cs.primaryContainer else cs.surfaceVariant,
+                            border = BorderStroke(1.dp, if (active) cs.primary else Color.Transparent),
+                            modifier = Modifier
+                                .height(30.dp)
+                                .testTag("image_ratio_${preset.key}"),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 9.dp),
+                            ) {
+                                Text(
+                                    text = if (preset.key == "orig") stringResource(R.string.image_block_ratio_orig) else preset.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.padding(start = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val alignEnabled = widthPct < 100
+                    listOf(
+                        Triple(ImageAlign.LEFT, Icons.AutoMirrored.Outlined.FormatAlignLeft, R.string.cd_image_align_left),
+                        Triple(ImageAlign.CENTER, Icons.Outlined.FormatAlignCenter, R.string.cd_image_align_center),
+                        Triple(ImageAlign.RIGHT, Icons.AutoMirrored.Outlined.FormatAlignRight, R.string.cd_image_align_right),
+                    ).forEach { (alignOption, icon, cdRes) ->
+                        val active = alignEnabled && state.imageAlign == alignOption
+                        Surface(
+                            onClick = { if (alignEnabled) state.updateImageAlign(alignOption) },
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (active) cs.primaryContainer else cs.surfaceVariant,
+                            border = BorderStroke(1.dp, if (active) cs.primary else Color.Transparent),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .alpha(if (alignEnabled) 1f else 0.4f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = stringResource(cdRes),
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -866,7 +1411,8 @@ internal fun VisualImageBlockEditor(
                 )
             }
 
-            // Monochrome chip toolbar: Align L/C/R, Reset, Replace, Remove
+            // Monochrome action toolbar: Crop, Reset, Replace, Remove
+            val canReset = stretched || cropped
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -876,41 +1422,43 @@ internal fun VisualImageBlockEditor(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val alignEnabled = widthPct < 100
-                    listOf(
-                        Triple(ImageAlign.LEFT, Icons.AutoMirrored.Outlined.FormatAlignLeft, R.string.cd_image_align_left),
-                        Triple(ImageAlign.CENTER, Icons.Outlined.FormatAlignCenter, R.string.cd_image_align_center),
-                        Triple(ImageAlign.RIGHT, Icons.AutoMirrored.Outlined.FormatAlignRight, R.string.cd_image_align_right),
-                    ).forEach { (alignOption, icon, cdRes) ->
-                        val active = alignEnabled && state.imageAlign == alignOption
-                        Surface(
-                            onClick = { if (alignEnabled) state.updateImageAlign(alignOption) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (active) cs.primaryContainer else cs.surfaceVariant,
-                            border = BorderStroke(1.dp, if (active) cs.primary else Color.Transparent),
-                            modifier = Modifier
-                                .size(34.dp)
-                                .alpha(if (alignEnabled) 1f else 0.4f),
+                    Surface(
+                        onClick = { if (bitmap != null) state.enterCropMode() },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (cropped) cs.primaryContainer else cs.surfaceVariant,
+                        border = BorderStroke(1.dp, if (cropped) cs.primary else Color.Transparent),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .alpha(if (bitmap != null) 1f else 0.4f)
+                            .testTag("image_block_crop_btn"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = stringResource(cdRes),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Crop,
+                                contentDescription = null,
+                                tint = if (cropped) cs.onPrimaryContainer else cs.onSurface,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.image_block_crop),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (cropped) cs.onPrimaryContainer else cs.onSurface,
+                            )
                         }
                     }
 
                     Surface(
-                        onClick = { if (stretched) state.resetImageStretch() },
+                        onClick = { if (canReset) state.resetImageStretchAndCrop() },
                         shape = RoundedCornerShape(8.dp),
-                        color = if (stretched) cs.primaryContainer else cs.surfaceVariant,
-                        border = BorderStroke(1.dp, if (stretched) cs.primary else Color.Transparent),
+                        color = if (canReset) cs.primaryContainer else cs.surfaceVariant,
+                        border = BorderStroke(1.dp, if (canReset) cs.primary else Color.Transparent),
                         modifier = Modifier
                             .height(34.dp)
-                            .alpha(if (stretched) 1f else 0.4f)
+                            .alpha(if (canReset) 1f else 0.4f)
                             .testTag("image_block_reset_btn"),
                     ) {
                         Row(
@@ -921,13 +1469,13 @@ internal fun VisualImageBlockEditor(
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
                                 contentDescription = null,
-                                tint = if (stretched) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                tint = if (canReset) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = stringResource(R.string.image_block_reset),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (stretched) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = if (canReset) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             )
                         }
                     }

@@ -934,6 +934,10 @@ object LatexFixer {
                 var widthPct = 100
                 var align = ImageAlign.CENTER
                 var stretchY = 1f
+                var cropLeft = 0f
+                var cropTop = 0f
+                var cropRight = 1f
+                var cropBottom = 1f
                 if (attrRaw.isNotEmpty()) {
                     attrRaw.split(',').forEach { pair ->
                         val kv = pair.split('=', limit = 2)
@@ -944,6 +948,27 @@ object LatexFixer {
                                 "width" -> value.toIntOrNull()?.let { widthPct = it.coerceIn(30, 100) }
                                 "align" -> align = ImageAlign.fromToken(value)
                                 "stretch" -> value.toFloatOrNull()?.let { stretchY = it.coerceIn(0.4f, 2.5f) }
+                                "crop" -> {
+                                    val parts = value.split(':')
+                                    if (parts.size == 4) {
+                                        val l = parts[0].toFloatOrNull()
+                                        val t = parts[1].toFloatOrNull()
+                                        val r = parts[2].toFloatOrNull()
+                                        val b = parts[3].toFloatOrNull()
+                                        if (l != null && t != null && r != null && b != null) {
+                                            val cl = l.coerceIn(0f, 0.85f)
+                                            val ct = t.coerceIn(0f, 0.85f)
+                                            val cr = r.coerceIn((cl + 0.15f).coerceAtMost(1f), 1f)
+                                            val cb = b.coerceIn((ct + 0.15f).coerceAtMost(1f), 1f)
+                                            if (cr - cl >= 0.14f && cb - ct >= 0.14f) {
+                                                cropLeft = cl
+                                                cropTop = ct
+                                                cropRight = cr
+                                                cropBottom = cb
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -959,6 +984,10 @@ object LatexFixer {
                         widthPct = widthPct,
                         align = align,
                         stretchY = stretchY,
+                        cropLeft = cropLeft,
+                        cropTop = cropTop,
+                        cropRight = cropRight,
+                        cropBottom = cropBottom,
                     )
                 )
                 i++

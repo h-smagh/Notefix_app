@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -352,6 +353,7 @@ object NoteExporter {
 
         class ImageChunk(
             val bitmap: Bitmap,
+            val srcRect: Rect?,
             val drawWidth: Float,
             val drawHeight: Float,
             val xOffset: Float,
@@ -1195,8 +1197,23 @@ object NoteExporter {
                     if (bitmap != null && bitmap.height > 0 && bitmap.width > 0) {
                         val widthPct = block.widthPct.coerceIn(30, 100)
                         val stretchY = block.stretchY.coerceIn(0.4f, 2.5f)
-                        val naturalAspect = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.25f, 4f)
-                        val effectiveAspect = (naturalAspect / stretchY).coerceIn(0.18f, 6f)
+                        val cl = block.cropLeft.coerceIn(0f, 0.85f)
+                        val ct = block.cropTop.coerceIn(0f, 0.85f)
+                        val cr = block.cropRight.coerceIn((cl + 0.15f).coerceAtMost(1f), 1f)
+                        val cb = block.cropBottom.coerceIn((ct + 0.15f).coerceAtMost(1f), 1f)
+                        val isCropped = cl > 0.005f || ct > 0.005f || cr < 0.995f || cb < 0.995f
+                        val srcRect = if (isCropped) {
+                            val sx = (cl * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                            val sy = (ct * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+                            val sr = (cr * bitmap.width).toInt().coerceIn(sx + 1, bitmap.width)
+                            val sb = (cb * bitmap.height).toInt().coerceIn(sy + 1, bitmap.height)
+                            Rect(sx, sy, sr, sb)
+                        } else {
+                            null
+                        }
+                        val baseAspect = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.25f, 4f)
+                        val cropAspect = (baseAspect * ((cr - cl).coerceIn(0.15f, 1f) / (cb - ct).coerceIn(0.15f, 1f))).coerceIn(0.18f, 6f)
+                        val effectiveAspect = (cropAspect / stretchY).coerceIn(0.18f, 6f)
                         var drawWidth = contentWidth * (widthPct / 100f)
                         var drawHeight = drawWidth / effectiveAspect
                         val maxHeight = contentWidth * 1.15f
@@ -1238,6 +1255,7 @@ object NoteExporter {
                         chunks.add(
                             DrawableChunk.ImageChunk(
                                 bitmap = bitmap,
+                                srcRect = srcRect,
                                 drawWidth = drawWidth,
                                 drawHeight = drawHeight,
                                 xOffset = xOffset,
@@ -1467,7 +1485,7 @@ object NoteExporter {
                 canvas.save()
                 canvas.clipPath(clipPath)
                 if (!chunk.bitmap.isRecycled) {
-                    canvas.drawBitmap(chunk.bitmap, null, rect, bitmapPaint)
+                    canvas.drawBitmap(chunk.bitmap, chunk.srcRect, rect, bitmapPaint)
                 }
                 canvas.restore()
 

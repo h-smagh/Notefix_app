@@ -2162,14 +2162,40 @@ private fun EditableBlockCard(
                             .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        BlockKindBadge(
-                            kind = activeDraft.kind,
-                            badgeBg = badgeBg,
-                            badgeText = badgeText,
-                        )
+                        if (activeDraft.isCroppingImage) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(badgeBg)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.image_block_crop_badge),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.6.sp,
+                                        fontSize = 10.5.sp,
+                                    ),
+                                    color = badgeText,
+                                )
+                            }
+                        } else {
+                            BlockKindBadge(
+                                kind = activeDraft.kind,
+                                badgeBg = badgeBg,
+                                badgeText = badgeText,
+                            )
+                        }
                         Spacer(modifier = Modifier.weight(1f))
                         IconButton(
-                            onClick = onCancelEdit,
+                            onClick = {
+                                if (activeDraft.isCroppingImage) {
+                                    activeDraft.cancelCropMode()
+                                } else {
+                                    onCancelEdit()
+                                }
+                            },
                             modifier = Modifier.testTag("block_inline_cancel_${item.id}"),
                         ) {
                             Icon(
@@ -2181,20 +2207,24 @@ private fun EditableBlockCard(
                         }
                         Surface(
                             onClick = {
-                                val targetKind = activeDraft.kind
-                                val blocks = activeDraft.buildResultBlocks()
-                                val hasContent = blocks.isNotEmpty() &&
-                                    !EditableItemHelper.isItemContentEmpty(
-                                        item.copy(kind = targetKind, blocks = blocks)
-                                    )
-                                if (hasContent) {
-                                    onCommitEdit(targetKind, blocks)
+                                if (activeDraft.isCroppingImage) {
+                                    activeDraft.applyCropMode()
                                 } else {
-                                    onCancelEdit()
+                                    val targetKind = activeDraft.kind
+                                    val blocks = activeDraft.buildResultBlocks()
+                                    val hasContent = blocks.isNotEmpty() &&
+                                        !EditableItemHelper.isItemContentEmpty(
+                                            item.copy(kind = targetKind, blocks = blocks)
+                                        )
+                                    if (hasContent) {
+                                        onCommitEdit(targetKind, blocks)
+                                    } else {
+                                        onCancelEdit()
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (activeDraft.canSave) cs.primary else cs.primary.copy(alpha = 0.35f),
+                            color = if (activeDraft.isCroppingImage || activeDraft.canSave) cs.primary else cs.primary.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("block_inline_done_${item.id}"),
@@ -2211,7 +2241,13 @@ private fun EditableBlockCard(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = stringResource(R.string.editor_action_done),
+                                    text = stringResource(
+                                        if (activeDraft.isCroppingImage) {
+                                            R.string.image_block_crop_apply
+                                        } else {
+                                            R.string.editor_action_done
+                                        }
+                                    ),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),

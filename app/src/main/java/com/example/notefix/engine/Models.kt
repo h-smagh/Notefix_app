@@ -75,6 +75,10 @@ sealed interface NoteBlock {
         val widthPct: Int = 100,
         val align: ImageAlign = ImageAlign.CENTER,
         val stretchY: Float = 1f,
+        val cropLeft: Float = 0f,
+        val cropTop: Float = 0f,
+        val cropRight: Float = 1f,
+        val cropBottom: Float = 1f,
     ) : NoteBlock
     data object Divider : NoteBlock
 }

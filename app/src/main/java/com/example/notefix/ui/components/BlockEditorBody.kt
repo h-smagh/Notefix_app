@@ -171,6 +171,16 @@ internal class BlockEditorDraftState(
     var imageStretchY by mutableFloatStateOf(
         (initialImage?.stretchY ?: 1f).coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
     )
+    var imageCropLeft by mutableFloatStateOf((initialImage?.cropLeft ?: 0f).coerceIn(0f, 0.85f))
+    var imageCropTop by mutableFloatStateOf((initialImage?.cropTop ?: 0f).coerceIn(0f, 0.85f))
+    var imageCropRight by mutableFloatStateOf((initialImage?.cropRight ?: 1f).coerceIn(0.15f, 1f))
+    var imageCropBottom by mutableFloatStateOf((initialImage?.cropBottom ?: 1f).coerceIn(0.15f, 1f))
+
+    var isCroppingImage by mutableStateOf(false)
+    var draftCropLeft by mutableFloatStateOf(imageCropLeft)
+    var draftCropTop by mutableFloatStateOf(imageCropTop)
+    var draftCropRight by mutableFloatStateOf(imageCropRight)
+    var draftCropBottom by mutableFloatStateOf(imageCropBottom)
 
     val activeRichState: RichTextState?
         get() = when (kind) {
@@ -212,6 +222,10 @@ internal class BlockEditorDraftState(
         val imageWidthPct: Int,
         val imageAlign: ImageAlign,
         val imageStretchY: Float,
+        val imageCropLeft: Float,
+        val imageCropTop: Float,
+        val imageCropRight: Float,
+        val imageCropBottom: Float,
     )
 
     private val undoStack = ArrayDeque<DraftSnapshot>()
@@ -237,6 +251,10 @@ internal class BlockEditorDraftState(
         imageWidthPct = imageWidthPct,
         imageAlign = imageAlign,
         imageStretchY = imageStretchY,
+        imageCropLeft = imageCropLeft,
+        imageCropTop = imageCropTop,
+        imageCropRight = imageCropRight,
+        imageCropBottom = imageCropBottom,
     )
 
     private fun pushUndoSnapshot(snapshot: DraftSnapshot = captureSnapshot()) {
@@ -262,6 +280,11 @@ internal class BlockEditorDraftState(
         imageWidthPct = snapshot.imageWidthPct
         imageAlign = snapshot.imageAlign
         imageStretchY = snapshot.imageStretchY
+        imageCropLeft = snapshot.imageCropLeft
+        imageCropTop = snapshot.imageCropTop
+        imageCropRight = snapshot.imageCropRight
+        imageCropBottom = snapshot.imageCropBottom
+        isCroppingImage = false
         lastTextSnapshotMs = 0L
         lastTextEditKind = 0
     }
@@ -389,6 +412,11 @@ internal class BlockEditorDraftState(
         pushUndoSnapshot()
         imageUri = uri
         imageStretchY = 1f
+        imageCropLeft = 0f
+        imageCropTop = 0f
+        imageCropRight = 1f
+        imageCropBottom = 1f
+        isCroppingImage = false
     }
 
     fun updateImageCaption(caption: String) {
@@ -407,10 +435,66 @@ internal class BlockEditorDraftState(
         imageStretchY = 1f
     }
 
+    fun resetImageStretchAndCrop() {
+        val cropped = ImageBlockMath.isCropped(imageCropLeft, imageCropTop, imageCropRight, imageCropBottom)
+        if (!ImageBlockMath.isStretched(imageStretchY) && !cropped) return
+        pushUndoSnapshot()
+        imageStretchY = 1f
+        imageCropLeft = 0f
+        imageCropTop = 0f
+        imageCropRight = 1f
+        imageCropBottom = 1f
+        isCroppingImage = false
+    }
+
+    fun enterCropMode() {
+        draftCropLeft = imageCropLeft
+        draftCropTop = imageCropTop
+        draftCropRight = imageCropRight
+        draftCropBottom = imageCropBottom
+        isCroppingImage = true
+    }
+
+    fun cancelCropMode() {
+        draftCropLeft = imageCropLeft
+        draftCropTop = imageCropTop
+        draftCropRight = imageCropRight
+        draftCropBottom = imageCropBottom
+        isCroppingImage = false
+    }
+
+    fun applyCropMode() {
+        pushUndoSnapshot()
+        imageCropLeft = draftCropLeft.coerceIn(0f, 0.85f)
+        imageCropTop = draftCropTop.coerceIn(0f, 0.85f)
+        imageCropRight = draftCropRight.coerceIn((imageCropLeft + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+        imageCropBottom = draftCropBottom.coerceIn((imageCropTop + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+        isCroppingImage = false
+    }
+
+    fun resetDraftCrop() {
+        draftCropLeft = 0f
+        draftCropTop = 0f
+        draftCropRight = 1f
+        draftCropBottom = 1f
+    }
+
+    fun setDraftCropLive(left: Float, top: Float, right: Float, bottom: Float) {
+        draftCropLeft = left
+        draftCropTop = top
+        draftCropRight = right
+        draftCropBottom = bottom
+    }
+
     fun clearImage() {
         pushUndoSnapshot()
         imageUri = ""
         imageStretchY = 1f
+        imageCropLeft = 0f
+        imageCropTop = 0f
+        imageCropRight = 1f
+        imageCropBottom = 1f
+        isCroppingImage = false
     }
 
     fun recordImageGestureStart() {
@@ -569,6 +653,10 @@ internal class BlockEditorDraftState(
                         widthPct = imageWidthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT),
                         align = imageAlign,
                         stretchY = imageStretchY.coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y),
+                        cropLeft = imageCropLeft.coerceIn(0f, 0.85f),
+                        cropTop = imageCropTop.coerceIn(0f, 0.85f),
+                        cropRight = imageCropRight.coerceIn((imageCropLeft + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f),
+                        cropBottom = imageCropBottom.coerceIn((imageCropTop + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f),
                     )
                 )
             }
@@ -608,6 +696,11 @@ internal class BlockEditorDraftState(
                 imageWidthPct = (img?.widthPct ?: 100).coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
                 imageAlign = img?.align ?: ImageAlign.CENTER
                 imageStretchY = (img?.stretchY ?: 1f).coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
+                imageCropLeft = (img?.cropLeft ?: 0f).coerceIn(0f, 0.85f)
+                imageCropTop = (img?.cropTop ?: 0f).coerceIn(0f, 0.85f)
+                imageCropRight = (img?.cropRight ?: 1f).coerceIn((imageCropLeft + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+                imageCropBottom = (img?.cropBottom ?: 1f).coerceIn((imageCropTop + ImageBlockMath.MIN_CROP_SPAN).coerceAtMost(1f), 1f)
+                isCroppingImage = false
             }
             EditableItemKind.TABLE -> {
                 val t = blocks.firstOrNull { it is NoteBlock.Table } as? NoteBlock.Table
@@ -745,7 +838,7 @@ internal fun BlockEditorBody(
                 }
             }
         } else {
-            if (showModeHeader || kind == EditableItemKind.IMAGE) {
+            if ((showModeHeader || kind == EditableItemKind.IMAGE) && !state.isCroppingImage) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

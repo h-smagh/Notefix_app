@@ -128,6 +128,13 @@ object EditableItemHelper {
         if (kotlin.math.abs(clampedStretch - 1f) > 0.015f) {
             attrs.add(String.format(java.util.Locale.US, "stretch=%.2f", clampedStretch))
         }
+        val cl = block.cropLeft.coerceIn(0f, 0.85f)
+        val ct = block.cropTop.coerceIn(0f, 0.85f)
+        val cr = block.cropRight.coerceIn((cl + 0.15f).coerceAtMost(1f), 1f)
+        val cb = block.cropBottom.coerceIn((ct + 0.15f).coerceAtMost(1f), 1f)
+        if (cl > 0.005f || ct > 0.005f || cr < 0.995f || cb < 0.995f) {
+            attrs.add(String.format(java.util.Locale.US, "crop=%.2f:%.2f:%.2f:%.2f", cl, ct, cr, cb))
+        }
         val suffix = if (attrs.isNotEmpty()) "{${attrs.joinToString(",")}}" else ""
         return "![$caption](${block.uri.trim()})$suffix"
     }

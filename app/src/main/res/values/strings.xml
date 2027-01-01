@@ -291,6 +291,14 @@
     <string name="image_block_replace">Replace</string>
     <string name="image_block_remove">Remove</string>
     <string name="image_block_reset">Reset</string>
+    <string name="image_block_crop">Crop</string>
+    <string name="image_block_crop_badge">IMAGE · CROP</string>
+    <string name="image_block_crop_apply">Apply</string>
+    <string name="image_block_crop_hint">Drag corners/edges to trim · Drag inside to move</string>
+    <string name="image_block_crop_footer_hint">Non-destructive — original image is kept</string>
+    <string name="image_block_ratio_label">Ratio</string>
+    <string name="image_block_ratio_orig">Orig</string>
+    <string name="cd_image_crop_handle">Drag to adjust crop area</string>
     <string name="image_block_gesture_hint">Corners: resize · Edges: stretch</string>
     <string name="image_block_raw_hint">Markdown tag</string>
     <string name="image_block_missing">Image file unavailable</string>
