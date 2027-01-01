@@ -286,13 +286,24 @@ private fun InputEditorPane(
 
     val isDarkMode = cs.background.luminance() < 0.5f
     val shineColor = if (isDarkMode) Color.White else Color.Black
-    val shineWidth = if (isFocused) 1.6.dp else 1.25.dp
+    val shineWidth = if (isFocused) 1.8.dp else 1.25.dp
     val shineAlpha = when {
-        isFocused && isDarkMode -> 0.90f
-        isFocused -> 0.78f
+        isFocused && isDarkMode -> 0.96f
+        isFocused -> 0.85f
         isDarkMode -> 0.56f
         else -> 0.42f
     }
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) cs.primary else cs.outline,
+        animationSpec = tween(durationMillis = 220),
+        label = "input_border_color",
+    )
+    val borderWidth = if (isFocused) 1.5.dp else 1.dp
+    val cardColor by animateColorAsState(
+        targetValue = if (isFocused) cs.surface else cs.surface.copy(alpha = 0.88f),
+        animationSpec = tween(durationMillis = 260),
+        label = "input_card_color",
+    )
 
     val blinkTransition = rememberInfiniteTransition(label = "placeholder_cursor_blink")
     val cursorAlpha by blinkTransition.animateFloat(
@@ -321,9 +332,10 @@ private fun InputEditorPane(
             maxAlpha = shineAlpha,
         ),
         shape = shape,
-        color = cs.surface,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, cs.outline),
+        color = cardColor,
+        tonalElevation = if (isFocused) 2.dp else 0.dp,
+        shadowElevation = if (isFocused) 2.dp else 1.dp,
+        border = BorderStroke(borderWidth, borderColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Pane header with subtle warm linen code icon well
