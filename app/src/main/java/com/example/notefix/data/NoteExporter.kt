@@ -26,6 +26,7 @@ import android.text.style.SubscriptSpan
 import android.text.style.SuperscriptSpan
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.notefix.engine.ImageAlign
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.NoteBlock
 import com.example.notefix.engine.parseTableCellLine
@@ -349,6 +350,23 @@ object NoteExporter {
             spacingAfter: Float,
         ) : DrawableChunk(headerHeight + rowHeights.sum(), spacingAfter)
 
+        class ImageChunk(
+            val bitmap: Bitmap,
+            val drawWidth: Float,
+            val drawHeight: Float,
+            val xOffset: Float,
+            val cornerRadius: Float,
+            val borderColor: Int,
+            val captionLayout: StaticLayout?,
+            val captionGap: Float,
+            spacingBefore: Float = 0f,
+            spacingAfter: Float,
+        ) : DrawableChunk(
+            height = drawHeight + (if (captionLayout != null) captionGap + captionLayout.height else 0f),
+            spacingAfter = spacingAfter,
+            spacingBefore = spacingBefore,
+        )
+
         class DividerChunk(
             val color: Int,
             val strokeWidth: Float,
@@ -382,6 +400,7 @@ object NoteExporter {
                     headers = block.headers.map(::stripSpans),
                     rows = block.rows.map { row -> row.map(::stripSpans) },
                 )
+                is NoteBlock.Image -> block
                 is NoteBlock.Divider -> block
             }
         }
@@ -597,6 +616,7 @@ object NoteExporter {
         val contentWidth = contentWidthForPage(pageWidth.toFloat(), palette)
         val prepared = prepareBlocks(blocks, config.showSourceCitations)
         val chunks = buildChunks(
+            context = context,
             blocks = prepared,
             title = title,
             contentWidth = contentWidth,
@@ -658,6 +678,7 @@ object NoteExporter {
         val contentWidthPt = contentWidthForPage(pageWidthPt, palette)
         val prepared = prepareBlocks(blocks, config.showSourceCitations)
         val chunks = buildChunks(
+            context = context,
             blocks = prepared,
             title = title,
             contentWidth = contentWidthPt,
@@ -786,6 +807,7 @@ object NoteExporter {
 
         val prepared = prepareBlocks(blocks, config.showSourceCitations)
         val chunks = buildChunks(
+            context = context,
             blocks = prepared,
             title = title,
             contentWidth = contentWidth,
@@ -918,6 +940,7 @@ object NoteExporter {
     }
 
     private fun buildChunks(
+        context: Context,
         blocks: List<NoteBlock>,
         title: String,
         contentWidth: Float,
@@ -1167,6 +1190,68 @@ object NoteExporter {
                     )
                 }
 
+                is NoteBlock.Image -> {
+                    val bitmap = NoteMediaStore.loadBitmap(context, block.uri)
+                    if (bitmap != null && bitmap.height > 0 && bitmap.width > 0) {
+                        val widthPct = block.widthPct.coerceIn(30, 100)
+                        val stretchY = block.stretchY.coerceIn(0.4f, 2.5f)
+                        val naturalAspect = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.25f, 4f)
+                        val effectiveAspect = (naturalAspect / stretchY).coerceIn(0.18f, 6f)
+                        var drawWidth = contentWidth * (widthPct / 100f)
+                        var drawHeight = drawWidth / effectiveAspect
+                        val maxHeight = contentWidth * 1.15f
+                        if (drawHeight > maxHeight) {
+                            val capRatio = maxHeight / drawHeight
+                            drawHeight = maxHeight
+                            drawWidth *= capRatio
+                        }
+                        val xOffset = when {
+                            widthPct >= 100 -> (contentWidth - drawWidth) / 2f
+                            block.align == ImageAlign.LEFT -> 0f
+                            block.align == ImageAlign.RIGHT -> contentWidth - drawWidth
+                            else -> (contentWidth - drawWidth) / 2f
+                        }
+                        val captionText = block.caption.trim()
+                        val captionLayout = if (captionText.isNotEmpty()) {
+                            val captionPaint = makeTextPaint(
+                                typeface = fonts.editorial,
+                                size = 8.4f * scale,
+                                color = palette.textMuted,
+                                italic = true,
+                            )
+                            val alignment = when {
+                                widthPct >= 100 -> Layout.Alignment.ALIGN_CENTER
+                                block.align == ImageAlign.LEFT -> Layout.Alignment.ALIGN_NORMAL
+                                block.align == ImageAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+                                else -> Layout.Alignment.ALIGN_CENTER
+                            }
+                            makeStaticLayout(
+                                text = captionText,
+                                paint = captionPaint,
+                                width = max(1, drawWidth.toInt()),
+                                alignment = alignment,
+                                lineMult = 1.2f,
+                            )
+                        } else {
+                            null
+                        }
+                        chunks.add(
+                            DrawableChunk.ImageChunk(
+                                bitmap = bitmap,
+                                drawWidth = drawWidth,
+                                drawHeight = drawHeight,
+                                xOffset = xOffset,
+                                cornerRadius = 6f * scale,
+                                borderColor = palette.border,
+                                captionLayout = captionLayout,
+                                captionGap = 4f * scale,
+                                spacingBefore = 3f * scale,
+                                spacingAfter = 10f * scale,
+                            )
+                        )
+                    }
+                }
+
                 is NoteBlock.Divider -> {
                     chunks.add(
                         DrawableChunk.DividerChunk(
@@ -1370,6 +1455,35 @@ object NoteExporter {
                 canvas.restore()
 
                 canvas.drawRoundRect(totalRect, radius, radius, borderPaint)
+            }
+
+            is DrawableChunk.ImageChunk -> {
+                val left = startX + chunk.xOffset
+                val rect = RectF(left, startY, left + chunk.drawWidth, startY + chunk.drawHeight)
+                val clipPath = Path().apply {
+                    addRoundRect(rect, chunk.cornerRadius, chunk.cornerRadius, Path.Direction.CW)
+                }
+                val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                canvas.save()
+                canvas.clipPath(clipPath)
+                if (!chunk.bitmap.isRecycled) {
+                    canvas.drawBitmap(chunk.bitmap, null, rect, bitmapPaint)
+                }
+                canvas.restore()
+
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    color = chunk.borderColor
+                    strokeWidth = max(0.75f, 0.85f * scale)
+                }
+                canvas.drawRoundRect(rect, chunk.cornerRadius, chunk.cornerRadius, borderPaint)
+
+                if (chunk.captionLayout != null) {
+                    canvas.save()
+                    canvas.translate(left, startY + chunk.drawHeight + chunk.captionGap)
+                    chunk.captionLayout.draw(canvas)
+                    canvas.restore()
+                }
             }
 
             is DrawableChunk.DividerChunk -> {

@@ -2417,6 +2417,7 @@ private fun StarterBlockIconStrip(
             EditableItemKind.QUOTE,
             EditableItemKind.TABLE,
             EditableItemKind.EQUATION,
+            EditableItemKind.IMAGE,
             EditableItemKind.DIVIDER,
         ).filter { it != currentKind }
     }
@@ -2769,6 +2770,7 @@ private fun GhostBlockSlot(
         EditableItemKind.QUOTE -> R.string.block_type_quote_title
         EditableItemKind.TABLE -> R.string.block_type_table_title
         EditableItemKind.EQUATION -> R.string.block_type_equation_title
+        EditableItemKind.IMAGE -> R.string.block_type_image_title
         EditableItemKind.DIVIDER -> R.string.block_type_divider_title
     }
 
@@ -2974,6 +2976,24 @@ private fun GhostBlockSlot(
                             fontFamily = SourceSerifMathFamily,
                             fontSize = 15.sp,
                             color = cs.primary.copy(alpha = 0.62f),
+                        )
+                    }
+                }
+
+                EditableItemKind.IMAGE -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cs.surface.copy(alpha = 0.42f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(strongBarColor),
                         )
                     }
                 }

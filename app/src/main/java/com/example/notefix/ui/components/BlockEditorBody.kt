@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.notefix.engine.FixOptions
+import com.example.notefix.engine.ImageAlign
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.NoteBlock
 import com.example.notefix.ui.EditableItemHelper
@@ -158,6 +160,18 @@ internal class BlockEditorDraftState(
 
     var focusedCell by mutableStateOf(RichTableCellRef(isHeader = true, rowIndex = 0, colIndex = 0))
 
+    private val initialImage = initialBlocks.firstOrNull { it is NoteBlock.Image } as? NoteBlock.Image
+
+    var imageUri by mutableStateOf(initialImage?.uri.orEmpty())
+    var imageCaption by mutableStateOf(initialImage?.caption.orEmpty())
+    var imageWidthPct by mutableIntStateOf(
+        (initialImage?.widthPct ?: 100).coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+    )
+    var imageAlign by mutableStateOf(initialImage?.align ?: ImageAlign.CENTER)
+    var imageStretchY by mutableFloatStateOf(
+        (initialImage?.stretchY ?: 1f).coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
+    )
+
     val activeRichState: RichTextState?
         get() = when (kind) {
             EditableItemKind.TABLE -> {
@@ -177,6 +191,7 @@ internal class BlockEditorDraftState(
         get() = when {
             kind == EditableItemKind.DIVIDER -> true
             editMode == BlockEditMode.RAW -> rawDraft.text.isNotBlank()
+            kind == EditableItemKind.IMAGE -> imageUri.isNotBlank()
             kind == EditableItemKind.TABLE -> {
                 tableHeaders.any { it.text.isNotBlank() } ||
                     tableRows.any { row -> row.any { it.text.isNotBlank() } }
@@ -192,6 +207,11 @@ internal class BlockEditorDraftState(
         val rawDraft: TextFieldValue,
         val tableHeaders: List<RichTextState>,
         val tableRows: List<List<RichTextState>>,
+        val imageUri: String,
+        val imageCaption: String,
+        val imageWidthPct: Int,
+        val imageAlign: ImageAlign,
+        val imageStretchY: Float,
     )
 
     private val undoStack = ArrayDeque<DraftSnapshot>()
@@ -212,6 +232,11 @@ internal class BlockEditorDraftState(
         rawDraft = rawDraft,
         tableHeaders = tableHeaders.toList(),
         tableRows = tableRows.map { it.toList() },
+        imageUri = imageUri,
+        imageCaption = imageCaption,
+        imageWidthPct = imageWidthPct,
+        imageAlign = imageAlign,
+        imageStretchY = imageStretchY,
     )
 
     private fun pushUndoSnapshot(snapshot: DraftSnapshot = captureSnapshot()) {
@@ -232,6 +257,11 @@ internal class BlockEditorDraftState(
         tableHeaders.addAll(snapshot.tableHeaders)
         tableRows.clear()
         snapshot.tableRows.forEach { row -> tableRows.add(row.toMutableStateList()) }
+        imageUri = snapshot.imageUri
+        imageCaption = snapshot.imageCaption
+        imageWidthPct = snapshot.imageWidthPct
+        imageAlign = snapshot.imageAlign
+        imageStretchY = snapshot.imageStretchY
         lastTextSnapshotMs = 0L
         lastTextEditKind = 0
     }
@@ -355,8 +385,53 @@ internal class BlockEditorDraftState(
         }
     }
 
+    fun updateImageUri(uri: String) {
+        pushUndoSnapshot()
+        imageUri = uri
+        imageStretchY = 1f
+    }
+
+    fun updateImageCaption(caption: String) {
+        imageCaption = caption
+    }
+
+    fun updateImageAlign(align: ImageAlign) {
+        if (align == imageAlign) return
+        pushUndoSnapshot()
+        imageAlign = align
+    }
+
+    fun resetImageStretch() {
+        if (!ImageBlockMath.isStretched(imageStretchY)) return
+        pushUndoSnapshot()
+        imageStretchY = 1f
+    }
+
+    fun clearImage() {
+        pushUndoSnapshot()
+        imageUri = ""
+        imageStretchY = 1f
+    }
+
+    fun recordImageGestureStart() {
+        pushUndoSnapshot()
+    }
+
+    fun setImageWidthLive(widthPct: Int) {
+        imageWidthPct = widthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+    }
+
+    fun setImageStretchLive(stretchY: Float) {
+        imageStretchY = stretchY.coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
+    }
+
+    fun setImageWidthAndStretchLive(widthPct: Int, stretchY: Float) {
+        imageWidthPct = widthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+        imageStretchY = stretchY.coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
+    }
+
     fun toggleBold(): Boolean {
-        if (kind == EditableItemKind.EQUATION || kind == EditableItemKind.DIVIDER) return false
+        if (kind == EditableItemKind.EQUATION || kind == EditableItemKind.DIVIDER || kind == EditableItemKind.IMAGE) return false
         if (editMode == BlockEditMode.VISUAL) {
             applyRichTransform { it.toggleStyle(RichStyleFlag.BOLD) }
         } else {
@@ -366,7 +441,7 @@ internal class BlockEditorDraftState(
     }
 
     fun toggleItalic(): Boolean {
-        if (kind == EditableItemKind.EQUATION || kind == EditableItemKind.DIVIDER) return false
+        if (kind == EditableItemKind.EQUATION || kind == EditableItemKind.DIVIDER || kind == EditableItemKind.IMAGE) return false
         if (editMode == BlockEditMode.VISUAL) {
             applyRichTransform { it.toggleStyle(RichStyleFlag.ITALIC) }
         } else {
@@ -376,7 +451,7 @@ internal class BlockEditorDraftState(
     }
 
     fun selectAllActive(): Boolean {
-        if (kind == EditableItemKind.DIVIDER) return false
+        if (kind == EditableItemKind.DIVIDER || kind == EditableItemKind.IMAGE) return false
         if (editMode == BlockEditMode.RAW) {
             rawDraft = rawDraft.copy(selection = TextRange(0, rawDraft.text.length))
             return true
@@ -413,6 +488,7 @@ internal class BlockEditorDraftState(
                 )
                 true
             }
+            EditableItemKind.IMAGE,
             EditableItemKind.DIVIDER -> false
         }
     }
@@ -482,6 +558,21 @@ internal class BlockEditorDraftState(
                 listOf(NoteBlock.Table(headers = headers, rows = rows))
             }
         }
+        EditableItemKind.IMAGE -> {
+            if (imageUri.isBlank()) {
+                emptyList()
+            } else {
+                listOf(
+                    NoteBlock.Image(
+                        uri = imageUri.trim(),
+                        caption = imageCaption.trim(),
+                        widthPct = imageWidthPct.coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT),
+                        align = imageAlign,
+                        stretchY = imageStretchY.coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y),
+                    )
+                )
+            }
+        }
         EditableItemKind.DIVIDER -> listOf(NoteBlock.Divider)
     }
 
@@ -509,6 +600,14 @@ internal class BlockEditorDraftState(
             EditableItemKind.EQUATION -> {
                 val m = blocks.firstOrNull { it is NoteBlock.MathBlock } as? NoteBlock.MathBlock
                 textState = RichTextState.fromSpans(m?.spans ?: emptyList())
+            }
+            EditableItemKind.IMAGE -> {
+                val img = blocks.firstOrNull { it is NoteBlock.Image } as? NoteBlock.Image
+                imageUri = img?.uri.orEmpty()
+                imageCaption = img?.caption.orEmpty()
+                imageWidthPct = (img?.widthPct ?: 100).coerceIn(ImageBlockMath.MIN_WIDTH_PCT, ImageBlockMath.MAX_WIDTH_PCT)
+                imageAlign = img?.align ?: ImageAlign.CENTER
+                imageStretchY = (img?.stretchY ?: 1f).coerceIn(ImageBlockMath.MIN_STRETCH_Y, ImageBlockMath.MAX_STRETCH_Y)
             }
             EditableItemKind.TABLE -> {
                 val t = blocks.firstOrNull { it is NoteBlock.Table } as? NoteBlock.Table
@@ -646,25 +745,39 @@ internal fun BlockEditorBody(
                 }
             }
         } else {
-            if (showModeHeader) {
+            if (showModeHeader || kind == EditableItemKind.IMAGE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (kind == EditableItemKind.TABLE && editMode == BlockEditMode.VISUAL) {
-                            stringResource(R.string.block_table_dims, state.tableHeaders.size, state.tableRows.size)
-                        } else {
-                            kind.badge
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                    )
-                    BlockModeSegmentedToggle(
-                        editMode = editMode,
-                        onSelectMode = state::switchMode,
-                    )
+                    if (kind == EditableItemKind.IMAGE) {
+                        BlockModeSegmentedToggle(
+                            editMode = editMode,
+                            onSelectMode = state::switchMode,
+                        )
+                        if (editMode == BlockEditMode.RAW) {
+                            Text(
+                                text = stringResource(R.string.image_block_raw_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (kind == EditableItemKind.TABLE && editMode == BlockEditMode.VISUAL) {
+                                stringResource(R.string.block_table_dims, state.tableHeaders.size, state.tableRows.size)
+                            } else {
+                                kind.badge
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                        )
+                        BlockModeSegmentedToggle(
+                            editMode = editMode,
+                            onSelectMode = state::switchMode,
+                        )
+                    }
                 }
             }
 
@@ -858,10 +971,14 @@ internal fun BlockEditorBody(
                         )
                     }
 
+                    EditableItemKind.IMAGE -> {
+                        VisualImageBlockEditor(state = state)
+                    }
+
                     EditableItemKind.DIVIDER -> Unit
                 }
 
-                if (showHintText) {
+                if (showHintText && kind != EditableItemKind.IMAGE) {
                     Text(
                         text = stringResource(
                             if (kind == EditableItemKind.TABLE) {
@@ -906,7 +1023,7 @@ internal fun BlockEditorBody(
                         .testTag("block_dialog_text_input"),
                 )
 
-                if (showHintText) {
+                if (showHintText && kind != EditableItemKind.IMAGE) {
                     Text(
                         text = stringResource(R.string.block_fmt_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -924,6 +1041,9 @@ internal fun BlockFormatToolbarBar(
     onInsertNextBlock: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    if (state.kind == EditableItemKind.IMAGE && state.editMode == BlockEditMode.VISUAL) {
+        return
+    }
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val kind = state.kind

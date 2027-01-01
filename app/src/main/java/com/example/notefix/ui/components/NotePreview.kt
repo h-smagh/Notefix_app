@@ -204,6 +204,10 @@ fun NotePreview(
                     PreviewTable(block = block)
                 }
 
+                is NoteBlock.Image -> {
+                    ImageBlockPreview(block = block)
+                }
+
                 is NoteBlock.Divider -> {
                     HorizontalDivider(
                         color = cs.outline,

@@ -28,6 +28,7 @@ object LatexFixer {
     private val BLOCK_DOLLAR_LINE = Regex("^\\$\\$([\\s\\S]+)\\$\\$$")
     private val HEADING_REGEX = Regex("^(#{1,6})\\s+(.+)$")
     private val HR_REGEX = Regex("^---$")
+    private val IMAGE_MD_REGEX = Regex("^!\\[([^\\]]*)\\]\\(([^)\\s]+)\\)(?:\\{([^}]*)\\})?$")
     private val OUTER_BOLD_REGEX = Regex("^\\*\\*([^*][\\s\\S]*?)\\*\\*$")
     private val UL_REGEX = Regex("^[-*•◦▪]\\s+(.+)$")
     private val OL_REGEX = Regex("^(\\d+)[.)]\\s+(.+)$")
@@ -919,6 +920,47 @@ object LatexFixer {
                 plainParts.add(formatInlineMarkdownToPlain(processed))
                 mdParts.add("> ${formatInlineMarkdownToPlain(processed)}")
                 blocks.add(NoteBlock.Quote(parseInlineSpans(processed, options.preserveBoldItalic)))
+                i++
+                continue
+            }
+
+            // 5a. Image block (![caption](notefix-media://file.jpg){width=75,align=center,stretch=1.20})
+            val imgMatch = IMAGE_MD_REGEX.matchEntire(trimmed)
+            if (imgMatch != null) {
+                closeLists()
+                val caption = imgMatch.groupValues[1].trim()
+                val uri = imgMatch.groupValues[2].trim()
+                val attrRaw = imgMatch.groupValues[3].trim()
+                var widthPct = 100
+                var align = ImageAlign.CENTER
+                var stretchY = 1f
+                if (attrRaw.isNotEmpty()) {
+                    attrRaw.split(',').forEach { pair ->
+                        val kv = pair.split('=', limit = 2)
+                        if (kv.size == 2) {
+                            val key = kv[0].trim().lowercase()
+                            val value = kv[1].trim()
+                            when (key) {
+                                "width" -> value.toIntOrNull()?.let { widthPct = it.coerceIn(30, 100) }
+                                "align" -> align = ImageAlign.fromToken(value)
+                                "stretch" -> value.toFloatOrNull()?.let { stretchY = it.coerceIn(0.4f, 2.5f) }
+                            }
+                        }
+                    }
+                }
+                val captionHtml = if (caption.isNotEmpty()) "<figcaption>${escapeHtml(caption)}</figcaption>" else ""
+                htmlParts.add("<figure><img src=\"${escapeHtml(uri)}\" alt=\"${escapeHtml(caption)}\">$captionHtml</figure>")
+                plainParts.add(if (caption.isNotEmpty()) "[Image: $caption]" else "[Image]")
+                mdParts.add(trimmed)
+                blocks.add(
+                    NoteBlock.Image(
+                        uri = uri,
+                        caption = caption,
+                        widthPct = widthPct,
+                        align = align,
+                        stretchY = stretchY,
+                    )
+                )
                 i++
                 continue
             }

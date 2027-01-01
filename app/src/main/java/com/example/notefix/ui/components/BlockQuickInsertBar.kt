@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.HorizontalRule
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,6 +91,11 @@ private val QUICK_BLOCK_ICONS = listOf(
         glyph = "±",
         glyphFamily = SourceSerifMathFamily,
         titleRes = R.string.block_type_equation_title,
+    ),
+    QuickBlockIcon(
+        kind = EditableItemKind.IMAGE,
+        icon = Icons.Outlined.Image,
+        titleRes = R.string.block_type_image_title,
     ),
     QuickBlockIcon(
         kind = EditableItemKind.DIVIDER,

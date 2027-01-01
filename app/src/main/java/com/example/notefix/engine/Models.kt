@@ -40,6 +40,20 @@ data class InlineSpan(
     val sub: Boolean = false,
 )
 
+enum class ImageAlign(val token: String) {
+    LEFT("left"),
+    CENTER("center"),
+    RIGHT("right");
+
+    companion object {
+        fun fromToken(token: String?): ImageAlign = when (token?.trim()?.lowercase()) {
+            "left" -> LEFT
+            "right" -> RIGHT
+            else -> CENTER
+        }
+    }
+}
+
 sealed interface NoteBlock {
     data class Heading(val level: Int, val spans: List<InlineSpan>) : NoteBlock
     data class Paragraph(val spans: List<InlineSpan>) : NoteBlock
@@ -54,6 +68,13 @@ sealed interface NoteBlock {
     data class Table(
         val headers: List<List<InlineSpan>>,
         val rows: List<List<List<InlineSpan>>>,
+    ) : NoteBlock
+    data class Image(
+        val uri: String,
+        val caption: String = "",
+        val widthPct: Int = 100,
+        val align: ImageAlign = ImageAlign.CENTER,
+        val stretchY: Float = 1f,
     ) : NoteBlock
     data object Divider : NoteBlock
 }

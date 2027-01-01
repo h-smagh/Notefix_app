@@ -1,6 +1,7 @@
 package com.example.notefix.ui
 
 import com.example.notefix.engine.FixOptions
+import com.example.notefix.engine.ImageAlign
 import com.example.notefix.engine.InlineSpan
 import com.example.notefix.engine.LatexFixer
 import com.example.notefix.engine.NoteBlock
@@ -18,6 +19,7 @@ enum class EditableItemKind(val badge: String, val pluralLabel: String) {
     QUOTE("QUOTE", "Quotes"),
     TABLE("TABLE", "Tables"),
     EQUATION("EQUATION", "Equations"),
+    IMAGE("IMAGE", "Images"),
     DIVIDER("DIVIDER", "Dividers"),
 }
 
@@ -85,6 +87,10 @@ object EditableItemHelper {
                     result.add(EditableItem(nextId(), EditableItemKind.EQUATION, listOf(block)))
                     i++
                 }
+                is NoteBlock.Image -> {
+                    result.add(EditableItem(nextId(), EditableItemKind.IMAGE, listOf(block)))
+                    i++
+                }
                 is NoteBlock.Divider -> {
                     result.add(EditableItem(nextId(), EditableItemKind.DIVIDER, listOf(block)))
                     i++
@@ -105,6 +111,25 @@ object EditableItemHelper {
 
     fun serializeToMarkdown(item: EditableItem): String {
         return serializeBlocksToMarkdown(item.blocks)
+    }
+
+    fun serializeImageMarkdown(block: NoteBlock.Image): String {
+        if (block.uri.isBlank()) return ""
+        val caption = block.caption.replace("\n", " ").replace("]", "").trim()
+        val attrs = mutableListOf<String>()
+        val clampedWidth = block.widthPct.coerceIn(30, 100)
+        val clampedStretch = block.stretchY.coerceIn(0.4f, 2.5f)
+        if (clampedWidth != 100) {
+            attrs.add("width=$clampedWidth")
+            if (block.align != ImageAlign.CENTER) {
+                attrs.add("align=${block.align.token}")
+            }
+        }
+        if (kotlin.math.abs(clampedStretch - 1f) > 0.015f) {
+            attrs.add(String.format(java.util.Locale.US, "stretch=%.2f", clampedStretch))
+        }
+        val suffix = if (attrs.isNotEmpty()) "{${attrs.joinToString(",")}}" else ""
+        return "![$caption](${block.uri.trim()})$suffix"
     }
 
     fun serializeBlocksToMarkdown(blocks: List<NoteBlock>): String {
@@ -137,6 +162,7 @@ object EditableItemHelper {
                         }
                         (listOf(headerLine, sepLine) + bodyLines).joinToString("\n")
                     }
+                    is NoteBlock.Image -> serializeImageMarkdown(block)
                     is NoteBlock.Divider -> "---"
                 }
             )
@@ -168,12 +194,16 @@ object EditableItemHelper {
             }
             EditableItemKind.TABLE -> trimmed
             EditableItemKind.PARAGRAPH -> trimmed
+            EditableItemKind.IMAGE -> trimmed
             EditableItemKind.DIVIDER -> "---"
         }
 
         val parsed = LatexFixer.fixNotebookNote(candidate, options).blocks
         if (parsed.isNotEmpty()) return parsed
 
+        if (kind == EditableItemKind.IMAGE) {
+            return emptyList()
+        }
         return listOf(NoteBlock.Paragraph(listOf(InlineSpan(trimmed))))
     }
 
@@ -188,6 +218,7 @@ object EditableItemHelper {
             )
         )
         EditableItemKind.EQUATION -> listOf(NoteBlock.MathBlock(spans = emptyList()))
+        EditableItemKind.IMAGE -> listOf(NoteBlock.Image(uri = ""))
         EditableItemKind.DIVIDER -> listOf(NoteBlock.Divider)
     }
 
@@ -350,6 +381,8 @@ object EditableItemHelper {
             .all { q -> q.spans.all { it.text.isBlank() } }
         EditableItemKind.EQUATION -> item.blocks.filterIsInstance<NoteBlock.MathBlock>()
             .all { m -> m.spans.all { it.text.isBlank() } }
+        EditableItemKind.IMAGE -> item.blocks.filterIsInstance<NoteBlock.Image>()
+            .all { img -> img.uri.isBlank() }
         EditableItemKind.TABLE -> item.blocks.filterIsInstance<NoteBlock.Table>()
             .all { t ->
                 t.headers.all { cell -> cell.all { it.text.isBlank() } } &&
