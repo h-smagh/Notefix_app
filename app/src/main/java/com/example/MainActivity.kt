@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -118,10 +119,17 @@ class MainActivity : ComponentActivity() {
             val vm: NoteFixViewModel = viewModel()
             val state by vm.uiState.collectAsStateWithLifecycle()
             val launchScreenCompleted by vm.launchScreenCompleted.collectAsStateWithLifecycle()
-            var isFirstFrameReady by remember { mutableStateOf(false) }
+            var mountMainApp by remember { mutableStateOf(launchScreenCompleted) }
+            var isFirstFrameReady by remember { mutableStateOf(launchScreenCompleted) }
 
-            LaunchedEffect(Unit) {
-                isFirstFrameReady = true
+            LaunchedEffect(launchScreenCompleted) {
+                if (launchScreenCompleted) {
+                    mountMainApp = true
+                } else if (!mountMainApp) {
+                    // Let NoteFixLoadingScreen draw Frame 1 immediately before mounting the main tree.
+                    withFrameNanos { }
+                    mountMainApp = true
+                }
             }
 
             LaunchedEffect(state.darkMode) {
@@ -146,11 +154,16 @@ class MainActivity : ComponentActivity() {
 
             NoteFixTheme(darkTheme = state.darkMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    ThemeRevealHost { revealController ->
-                        NoteFixApp(
-                            viewModel = vm,
-                            revealController = revealController,
-                        )
+                    if (mountMainApp) {
+                        LaunchedEffect(Unit) {
+                            isFirstFrameReady = true
+                        }
+                        ThemeRevealHost { revealController ->
+                            NoteFixApp(
+                                viewModel = vm,
+                                revealController = revealController,
+                            )
+                        }
                     }
 
                     AnimatedVisibility(
@@ -162,7 +175,7 @@ class MainActivity : ComponentActivity() {
                                 easing = FastOutSlowInEasing,
                             ),
                         ) + scaleOut(
-                            targetScale = 1.03f,
+                            targetScale = 1.02f,
                             animationSpec = tween(
                                 durationMillis = LoadingMorphMath.EXIT_FADE_DURATION_MS,
                                 easing = FastOutSlowInEasing,

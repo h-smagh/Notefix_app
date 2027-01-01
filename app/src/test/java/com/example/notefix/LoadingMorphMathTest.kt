@@ -23,38 +23,59 @@ class LoadingMorphMathTest {
     @Test
     fun slotMorphProgressIsStaggeredAndClamped() {
         assertEquals(0f, LoadingMorphMath.slotMorphProgress(0L, 0), 0.0001f)
-        assertEquals(0f, LoadingMorphMath.slotMorphProgress(240L, 0), 0.0001f)
+        assertEquals(0f, LoadingMorphMath.slotMorphProgress(80L, 0), 0.0001f)
 
-        val midSlot0 = LoadingMorphMath.slotMorphProgress(450L, 0)
-        val midSlot1 = LoadingMorphMath.slotMorphProgress(450L, 1)
-        val midSlot2 = LoadingMorphMath.slotMorphProgress(450L, 2)
+        val midSlot0 = LoadingMorphMath.slotMorphProgress(300L, 0)
+        val midSlot1 = LoadingMorphMath.slotMorphProgress(300L, 1)
+        val midSlot2 = LoadingMorphMath.slotMorphProgress(300L, 2)
         assertTrue("Slot 0 should lead Slot 1", midSlot0 > midSlot1)
         assertTrue("Slot 1 should lead Slot 2", midSlot1 > midSlot2)
 
-        assertEquals(1f, LoadingMorphMath.slotMorphProgress(1200L, 2), 0.0001f)
+        assertEquals(1f, LoadingMorphMath.slotMorphProgress(800L, 2), 0.0001f)
         assertEquals(1f, LoadingMorphMath.slotMorphProgress(5000L, 0), 0.0001f)
     }
 
     @Test
     fun resolvedGlyphCountIncrementsAsSlotsFinish() {
         assertEquals(0, LoadingMorphMath.resolvedGlyphCount(0L))
-        assertEquals(0, LoadingMorphMath.resolvedGlyphCount(300L))
-        val mid = LoadingMorphMath.resolvedGlyphCount(600L)
+        assertEquals(0, LoadingMorphMath.resolvedGlyphCount(120L))
+        val mid = LoadingMorphMath.resolvedGlyphCount(420L)
         assertTrue("Expected partial resolution mid-animation, got $mid", mid in 1..2)
         assertEquals(3, LoadingMorphMath.resolvedGlyphCount(LoadingMorphMath.MIN_DISPLAY_DURATION_MS))
     }
 
     @Test
-    fun barProgressHoldsBelowFullUntilReady() {
+    fun barProgressStartsVisiblyActiveAndHoldsUntilReady() {
+        val initial = LoadingMorphMath.barProgress(0L, isReady = false)
+        assertEquals(0.12f, initial, 0.001f)
+
         val held = LoadingMorphMath.barProgress(2000L, isReady = false)
-        assertTrue("Bar should hold below 1.0 when not ready, got $held", held in 0.9f..0.93f)
+        assertTrue("Bar should hold below 1.0 when not ready, got $held", held in 0.89f..0.91f)
 
         val done = LoadingMorphMath.barProgress(LoadingMorphMath.MIN_DISPLAY_DURATION_MS, isReady = true)
         assertEquals(1f, done, 0.0001f)
 
         val pulse = LoadingMorphMath.barHoldPulseAlpha(2000L, isReady = false)
-        assertTrue("Pulse alpha should stay visible, got $pulse", pulse in 0.7f..1f)
+        assertTrue("Pulse alpha should stay visible, got $pulse", pulse in 0.79f..1f)
         assertEquals(1f, LoadingMorphMath.barHoldPulseAlpha(2000L, isReady = true), 0.0001f)
+    }
+
+    @Test
+    fun activeLoaderShimmerDotAndWaveStayBounded() {
+        val s0 = LoadingMorphMath.barShimmerProgress(0L)
+        val s1 = LoadingMorphMath.barShimmerProgress(440L)
+        assertEquals(0f, s0, 0.001f)
+        assertEquals(0.5f, s1, 0.01f)
+
+        val activeDot = LoadingMorphMath.statusDotAlpha(190L, isReady = false, allResolved = false)
+        assertTrue("Active dot alpha should stay readable, got $activeDot", activeDot in 0.42f..1f)
+        assertEquals(1f, LoadingMorphMath.statusDotAlpha(1280L, isReady = true, allResolved = true), 0.0001f)
+
+        val waveEarly = LoadingMorphMath.slotActivePulse(200L, 0, isReady = false)
+        assertEquals(0f, waveEarly, 0.0001f)
+        val waveLater = LoadingMorphMath.slotActivePulse(1100L, 0, isReady = false)
+        assertTrue("Wave pulse should stay in [0, 1], got $waveLater", waveLater in 0f..1f)
+        assertEquals(0f, LoadingMorphMath.slotActivePulse(1500L, 0, isReady = true), 0.0001f)
     }
 
     @Test
@@ -70,11 +91,10 @@ class LoadingMorphMathTest {
     }
 
     @Test
-    fun captionAndWordmarkReachCompletionWithinMinimumDuration() {
+    fun frameZeroBrandElementsAndCaptionCompletionMatchLoaderSpec() {
         assertEquals(0f, LoadingMorphMath.captionMorphProgress(0L), 0.0001f)
         assertEquals(1f, LoadingMorphMath.captionMorphProgress(LoadingMorphMath.MIN_DISPLAY_DURATION_MS), 0.0001f)
-        assertEquals(0f, LoadingMorphMath.wordmarkProgress(0L), 0.0001f)
-        assertEquals(1f, LoadingMorphMath.wordmarkProgress(LoadingMorphMath.MIN_DISPLAY_DURATION_MS), 0.0001f)
-        assertEquals(1f, LoadingMorphMath.taglineProgress(LoadingMorphMath.MIN_DISPLAY_DURATION_MS), 0.0001f)
+        assertEquals(1f, LoadingMorphMath.wordmarkProgress(160L), 0.0001f)
+        assertEquals(1f, LoadingMorphMath.taglineProgress(160L), 0.0001f)
     }
 }

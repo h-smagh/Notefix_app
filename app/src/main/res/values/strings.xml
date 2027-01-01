@@ -312,7 +312,7 @@
 
     <string name="loading_cd">Loading NoteFix</string>
     <string name="loading_tagline">Clean notes, typeset locally</string>
-    <string name="loading_state_raw">RAW LATEX</string>
-    <string name="loading_state_clean">CLEAN UNICODE</string>
+    <string name="loading_state_raw">LOADING</string>
+    <string name="loading_state_clean">READY</string>
     <string name="loading_counter">%1$d / %2$d</string>
 </resources>

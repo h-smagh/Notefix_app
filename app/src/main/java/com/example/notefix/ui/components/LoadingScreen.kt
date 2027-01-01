@@ -2,7 +2,6 @@ package com.example.notefix.ui.components
 
 import android.content.Context
 import android.provider.Settings
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -83,29 +82,28 @@ internal data class GlyphMorphPair(
 )
 
 internal object LoadingMorphMath {
-    const val MIN_DISPLAY_DURATION_MS = 1440L
-    const val REDUCED_MOTION_DURATION_MS = 320L
-    const val EXIT_FADE_DURATION_MS = 340
+    const val MIN_DISPLAY_DURATION_MS = 1280L
+    const val REDUCED_MOTION_DURATION_MS = 280L
+    const val EXIT_FADE_DURATION_MS = 280
 
-    private const val CARD_ENTRY_START_MS = 0L
-    private const val CARD_ENTRY_DURATION_MS = 260L
+    private const val CARD_ENTRY_DURATION_MS = 160L
 
-    private const val FIRST_SLOT_START_MS = 240L
-    private const val SLOT_STAGGER_MS = 150L
-    private const val SLOT_DURATION_MS = 420L
+    private const val FIRST_SLOT_START_MS = 80L
+    private const val SLOT_STAGGER_MS = 140L
+    private const val SLOT_DURATION_MS = 360L
 
     private const val CAPTION_FLIP_START_MS = 640L
-    private const val CAPTION_FLIP_DURATION_MS = 320L
+    private const val CAPTION_FLIP_DURATION_MS = 240L
 
-    private const val WORDMARK_START_MS = 380L
-    private const val WORDMARK_DURATION_MS = 460L
+    private const val BAR_INITIAL_FRACTION = 0.12f
+    private const val BAR_HOLD_DURATION_MS = 960L
+    private const val BAR_HOLD_FRACTION = 0.90f
+    private const val BAR_FINISH_DURATION_MS = 180L
 
-    private const val TAGLINE_START_MS = 540L
-    private const val TAGLINE_DURATION_MS = 440L
-
-    private const val BAR_START_MS = 90L
-    private const val BAR_HOLD_DURATION_MS = 1180L
-    private const val BAR_HOLD_FRACTION = 0.92f
+    private const val SHIMMER_PERIOD_MS = 880f
+    private const val DOT_PULSE_PERIOD_MS = 760f
+    private const val IDLE_WAVE_START_MS = 760L
+    private const val IDLE_WAVE_PERIOD_MS = 1080f
 
     val DefaultGlyphPairs = listOf(
         GlyphMorphPair(rawLatex = "\\alpha", cleanUnicode = "α"),
@@ -135,8 +133,11 @@ internal object LoadingMorphMath {
         return (1f + c3 * x * x * x + c1 * x * x).coerceIn(0f, 1.06f)
     }
 
+    /**
+     * Always visible on frame 0 (alpha stays 1.0; drives a subtle scale snap).
+     */
     fun cardEntryProgress(elapsedMs: Long): Float =
-        easeOutCubic(normalizedProgress(elapsedMs, CARD_ENTRY_START_MS, CARD_ENTRY_DURATION_MS))
+        easeOutCubic(normalizedProgress(elapsedMs, 0L, CARD_ENTRY_DURATION_MS))
 
     fun slotMorphProgress(elapsedMs: Long, slotIndex: Int): Float {
         val startMs = FIRST_SLOT_START_MS + slotIndex.coerceAtLeast(0) * SLOT_STAGGER_MS
@@ -146,6 +147,20 @@ internal object LoadingMorphMath {
     fun slotSettleScaleProgress(elapsedMs: Long, slotIndex: Int): Float {
         val startMs = FIRST_SLOT_START_MS + slotIndex.coerceAtLeast(0) * SLOT_STAGGER_MS
         return easeOutBackSubtle(normalizedProgress(elapsedMs, startMs, SLOT_DURATION_MS))
+    }
+
+    /**
+     * Continuous gentle loader pulse wave per glyph after the initial morph settles.
+     */
+    fun slotActivePulse(elapsedMs: Long, slotIndex: Int, isReady: Boolean): Float {
+        if (isReady && elapsedMs >= MIN_DISPLAY_DURATION_MS) return 0f
+        if (elapsedMs < IDLE_WAVE_START_MS) return 0f
+        val localMs = (elapsedMs - IDLE_WAVE_START_MS).toFloat()
+        val phaseOffset = slotIndex.coerceAtLeast(0) * 0.22f
+        val cycle = ((localMs / IDLE_WAVE_PERIOD_MS) - phaseOffset) % 1f
+        val normalized = if (cycle < 0f) cycle + 1f else cycle
+        val wave = sin(normalized * 2f * PI.toFloat())
+        return wave.coerceAtLeast(0f)
     }
 
     fun resolvedGlyphCount(elapsedMs: Long, totalSlots: Int = DefaultGlyphPairs.size): Int {
@@ -160,30 +175,45 @@ internal object LoadingMorphMath {
         easeOutCubic(normalizedProgress(elapsedMs, CAPTION_FLIP_START_MS, CAPTION_FLIP_DURATION_MS))
 
     fun wordmarkProgress(elapsedMs: Long): Float =
-        easeOutCubic(normalizedProgress(elapsedMs, WORDMARK_START_MS, WORDMARK_DURATION_MS))
+        easeOutCubic(normalizedProgress(elapsedMs, 0L, CARD_ENTRY_DURATION_MS))
 
     fun taglineProgress(elapsedMs: Long): Float =
-        easeOutCubic(normalizedProgress(elapsedMs, TAGLINE_START_MS, TAGLINE_DURATION_MS))
+        easeOutCubic(normalizedProgress(elapsedMs, 0L, CARD_ENTRY_DURATION_MS))
 
     fun barProgress(elapsedMs: Long, isReady: Boolean): Float {
-        val raw = easeOutCubic(normalizedProgress(elapsedMs, BAR_START_MS, BAR_HOLD_DURATION_MS))
+        val raw = easeOutCubic(normalizedProgress(elapsedMs, 0L, BAR_HOLD_DURATION_MS))
+        val holdingFill = BAR_INITIAL_FRACTION + (BAR_HOLD_FRACTION - BAR_INITIAL_FRACTION) * raw
         if (!isReady) {
-            return raw * BAR_HOLD_FRACTION
+            return holdingFill.coerceIn(BAR_INITIAL_FRACTION, BAR_HOLD_FRACTION)
         }
         val finish = easeOutCubic(
             normalizedProgress(
                 elapsedMs = elapsedMs,
-                startMs = BAR_START_MS + BAR_HOLD_DURATION_MS,
-                durationMs = 170L,
+                startMs = BAR_HOLD_DURATION_MS,
+                durationMs = BAR_FINISH_DURATION_MS,
             ),
         )
-        return (raw * BAR_HOLD_FRACTION + (1f - raw * BAR_HOLD_FRACTION) * finish).coerceIn(0f, 1f)
+        return (holdingFill + (1f - holdingFill) * finish).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Normalized [0f, 1f] position of the traveling shimmer beam on the active loader bar.
+     */
+    fun barShimmerProgress(elapsedMs: Long): Float {
+        val cycle = (elapsedMs.coerceAtLeast(0L).toFloat() % SHIMMER_PERIOD_MS) / SHIMMER_PERIOD_MS
+        return cycle.coerceIn(0f, 1f)
+    }
+
+    fun statusDotAlpha(elapsedMs: Long, isReady: Boolean, allResolved: Boolean): Float {
+        if (isReady && allResolved) return 1f
+        val phase = (elapsedMs.coerceAtLeast(0L).toFloat() / DOT_PULSE_PERIOD_MS) * (2f * PI.toFloat())
+        return 0.42f + 0.58f * ((sin(phase) + 1f) * 0.5f)
     }
 
     fun barHoldPulseAlpha(elapsedMs: Long, isReady: Boolean): Float {
-        if (isReady || elapsedMs < BAR_START_MS + BAR_HOLD_DURATION_MS) return 1f
-        val phase = ((elapsedMs - (BAR_START_MS + BAR_HOLD_DURATION_MS)).toFloat() / 900f) * (2f * PI.toFloat())
-        return 0.72f + 0.28f * ((sin(phase) + 1f) * 0.5f)
+        if (isReady || elapsedMs < BAR_HOLD_DURATION_MS) return 1f
+        val phase = ((elapsedMs - BAR_HOLD_DURATION_MS).toFloat() / 860f) * (2f * PI.toFloat())
+        return 0.80f + 0.20f * ((sin(phase) + 1f) * 0.5f)
     }
 
     fun shouldDismiss(
@@ -196,13 +226,11 @@ internal object LoadingMorphMath {
     }
 }
 
-private val EditorialEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-
 /**
- * Editorial stationery cold-launch screen for NoteFix.
+ * Editorial stationery cold-launch loader for NoteFix.
  *
- * Shows a monochrome specimen card where raw LaTeX tokens (`\alpha`, `\sum`, `\int`)
- * morph cleanly into typeset Unicode math (`α`, `∑`, `∫`) above the app logo and wordmark.
+ * Renders immediately on frame 0 with the app logo, specimen morph card
+ * (`\alpha`, `\sum`, `\int` -> `α`, `∑`, `∫`), pulsing status dot, and shimmering loader bar.
  */
 @Composable
 fun NoteFixLoadingScreen(
@@ -260,16 +288,17 @@ fun NoteFixLoadingScreen(
 
     val cardProgress = if (reducedMotion) 1f else LoadingMorphMath.cardEntryProgress(elapsedMs)
     val captionProgress = if (reducedMotion) 1f else LoadingMorphMath.captionMorphProgress(elapsedMs)
-    val wordmarkProgress = if (reducedMotion) 1f else LoadingMorphMath.wordmarkProgress(elapsedMs)
-    val taglineProgress = if (reducedMotion) 1f else LoadingMorphMath.taglineProgress(elapsedMs)
     val barProgress = if (reducedMotion) 1f else LoadingMorphMath.barProgress(elapsedMs, isReady)
     val barPulseAlpha = if (reducedMotion) 1f else LoadingMorphMath.barHoldPulseAlpha(elapsedMs, isReady)
+    val barShimmer = if (reducedMotion) -1f else LoadingMorphMath.barShimmerProgress(elapsedMs)
     val resolvedCount = if (reducedMotion) pairs.size else LoadingMorphMath.resolvedGlyphCount(elapsedMs, pairs.size)
+    val statusDotAlpha = if (reducedMotion) 1f else LoadingMorphMath.statusDotAlpha(
+        elapsedMs = elapsedMs,
+        isReady = isReady,
+        allResolved = resolvedCount == pairs.size,
+    )
 
     val density = LocalDensity.current
-    val cardLiftPx = with(density) { 12.dp.toPx() }
-    val wordmarkLiftPx = with(density) { 10.dp.toPx() }
-    val taglineLiftPx = with(density) { 8.dp.toPx() }
     val captionDriftPx = with(density) { 4.dp.toPx() }
 
     BoxWithConstraints(
@@ -324,12 +353,10 @@ fun NoteFixLoadingScreen(
             ) {
                 BrandLockupBlock(
                     metrics = metrics,
-                    wordmarkProgress = wordmarkProgress,
-                    taglineProgress = taglineProgress,
+                    isReady = isReady,
                     barProgress = barProgress,
                     barPulseAlpha = barPulseAlpha,
-                    wordmarkLiftPx = wordmarkLiftPx,
-                    taglineLiftPx = taglineLiftPx,
+                    barShimmer = barShimmer,
                     horizontalAlignment = Alignment.Start,
                 )
 
@@ -339,8 +366,7 @@ fun NoteFixLoadingScreen(
                     modifier = Modifier
                         .width(1.dp)
                         .height(metrics.splitDividerHeight)
-                        .graphicsLayer { alpha = cardProgress * 0.85f }
-                        .background(colors.borderSubtle),
+                        .background(colors.borderSubtle.copy(alpha = 0.85f)),
                 )
 
                 Spacer(modifier = Modifier.width(metrics.splitGap))
@@ -349,12 +375,13 @@ fun NoteFixLoadingScreen(
                     pairs = pairs,
                     metrics = metrics,
                     elapsedMs = elapsedMs,
+                    isReady = isReady,
                     reducedMotion = reducedMotion,
                     isDark = isDark,
                     cardProgress = cardProgress,
                     captionProgress = captionProgress,
+                    statusDotAlpha = statusDotAlpha,
                     resolvedCount = resolvedCount,
-                    cardLiftPx = cardLiftPx,
                     captionDriftPx = captionDriftPx,
                     modifier = Modifier
                         .widthIn(max = metrics.cardMaxWidth)
@@ -376,12 +403,13 @@ fun NoteFixLoadingScreen(
                     pairs = pairs,
                     metrics = metrics,
                     elapsedMs = elapsedMs,
+                    isReady = isReady,
                     reducedMotion = reducedMotion,
                     isDark = isDark,
                     cardProgress = cardProgress,
                     captionProgress = captionProgress,
+                    statusDotAlpha = statusDotAlpha,
                     resolvedCount = resolvedCount,
-                    cardLiftPx = cardLiftPx,
                     captionDriftPx = captionDriftPx,
                     modifier = Modifier
                         .widthIn(max = metrics.cardMaxWidth)
@@ -392,12 +420,10 @@ fun NoteFixLoadingScreen(
 
                 BrandLockupBlock(
                     metrics = metrics,
-                    wordmarkProgress = wordmarkProgress,
-                    taglineProgress = taglineProgress,
+                    isReady = isReady,
                     barProgress = barProgress,
                     barPulseAlpha = barPulseAlpha,
-                    wordmarkLiftPx = wordmarkLiftPx,
-                    taglineLiftPx = taglineLiftPx,
+                    barShimmer = barShimmer,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 )
             }
@@ -574,27 +600,29 @@ private fun SpecimenMorphCard(
     pairs: List<GlyphMorphPair>,
     metrics: LoadingScreenMetrics,
     elapsedMs: Long,
+    isReady: Boolean,
     reducedMotion: Boolean,
     isDark: Boolean,
     cardProgress: Float,
     captionProgress: Float,
+    statusDotAlpha: Float,
     resolvedCount: Int,
-    cardLiftPx: Float,
     captionDriftPx: Float,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val cardShape = RoundedCornerShape(metrics.cardCornerRadius)
+    val showReadyCaption = isReady && resolvedCount == pairs.size
+    val effectiveCaptionProgress = if (showReadyCaption) captionProgress else 0f
 
     Box(
         modifier = modifier
             .graphicsLayer {
-                alpha = cardProgress
-                val s = 0.96f + 0.04f * cardProgress
+                // Visible immediately on frame 0 with only a subtle scale snap.
+                val s = 0.985f + 0.015f * cardProgress
                 scaleX = s
                 scaleY = s
-                translationY = (1f - cardProgress) * cardLiftPx
             }
             .then(
                 if (isDark) {
@@ -613,7 +641,7 @@ private fun SpecimenMorphCard(
             .border(width = 1.dp, color = cs.outline, shape = cardShape),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Micro-header: status dot + RAW LATEX -> CLEAN UNICODE + resolved counter.
+            // Micro-header: pulsing loader dot + LOADING -> READY + resolved counter.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -627,9 +655,9 @@ private fun SpecimenMorphCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val dotColor = lerp(
-                        colors.textMuted.copy(alpha = 0.45f),
+                        cs.primary.copy(alpha = statusDotAlpha),
                         cs.primary,
-                        captionProgress,
+                        effectiveCaptionProgress,
                     )
                     Box(
                         modifier = Modifier
@@ -651,8 +679,8 @@ private fun SpecimenMorphCard(
                             maxLines = 1,
                             overflow = TextOverflow.Clip,
                             modifier = Modifier.graphicsLayer {
-                                alpha = (1f - captionProgress * 1.4f).coerceIn(0f, 1f)
-                                translationY = -captionProgress * captionDriftPx
+                                alpha = (1f - effectiveCaptionProgress * 1.4f).coerceIn(0f, 1f)
+                                translationY = -effectiveCaptionProgress * captionDriftPx
                             },
                         )
                         Text(
@@ -667,7 +695,7 @@ private fun SpecimenMorphCard(
                             maxLines = 1,
                             overflow = TextOverflow.Clip,
                             modifier = Modifier.graphicsLayer {
-                                val cleanAlpha = ((captionProgress - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                                val cleanAlpha = ((effectiveCaptionProgress - 0.25f) / 0.75f).coerceIn(0f, 1f)
                                 alpha = cleanAlpha
                                 translationY = (1f - cleanAlpha) * captionDriftPx
                             },
@@ -691,7 +719,7 @@ private fun SpecimenMorphCard(
                 color = colors.borderSubtle,
             )
 
-            // Three staggered morph slots.
+            // Three staggered morph slots with continuous loader ripple while loading.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -710,11 +738,17 @@ private fun SpecimenMorphCard(
                     } else {
                         LoadingMorphMath.slotSettleScaleProgress(elapsedMs, index)
                     }
+                    val activePulse = if (reducedMotion) {
+                        0f
+                    } else {
+                        LoadingMorphMath.slotActivePulse(elapsedMs, index, isReady)
+                    }
 
                     GlyphMorphSlot(
                         pair = pair,
                         morphProgress = morph,
                         settleProgress = settle,
+                        activePulse = activePulse,
                         metrics = metrics,
                         modifier = Modifier.weight(1f),
                     )
@@ -736,40 +770,35 @@ private fun SpecimenMorphCard(
 @Composable
 private fun BrandLockupBlock(
     metrics: LoadingScreenMetrics,
-    wordmarkProgress: Float,
-    taglineProgress: Float,
+    isReady: Boolean,
     barProgress: Float,
     barPulseAlpha: Float,
-    wordmarkLiftPx: Float,
-    taglineLiftPx: Float,
+    barShimmer: Float,
     horizontalAlignment: Alignment.Horizontal,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
     val trackColor = cs.outlineVariant
     val fillColor = cs.primary
+    val shimmerColor = if (cs.background.luminance() < 0.5f) {
+        colors.bgTop.copy(alpha = 0.34f)
+    } else {
+        Color.White.copy(alpha = 0.52f)
+    }
+    val showShimmer = barShimmer >= 0f && (!isReady || barProgress < 0.995f)
 
     Column(
         modifier = modifier,
         horizontalAlignment = horizontalAlignment,
     ) {
-        // App logo + wordmark lockup mirroring NoteFixTopBar (without version badge).
+        // App logo + wordmark lockup mirroring NoteFixTopBar — visible immediately on frame 0.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(metrics.logoWordmarkGap),
-            modifier = Modifier.graphicsLayer {
-                alpha = wordmarkProgress
-                translationY = (1f - wordmarkProgress) * wordmarkLiftPx
-            },
         ) {
             Surface(
-                modifier = Modifier
-                    .size(metrics.logoSize)
-                    .graphicsLayer {
-                        val logoScale = 0.86f + 0.14f * wordmarkProgress
-                        scaleX = logoScale
-                        scaleY = logoScale
-                    },
+                modifier = Modifier.size(metrics.logoSize),
                 shape = RoundedCornerShape(metrics.logoCornerRadius),
                 color = cs.surfaceVariant,
                 border = BorderStroke(1.dp, cs.outline),
@@ -803,22 +832,16 @@ private fun BrandLockupBlock(
                 letterSpacing = 0.1.sp,
             ),
             color = cs.onSurfaceVariant,
-            modifier = Modifier.graphicsLayer {
-                alpha = taglineProgress
-                translationY = (1f - taglineProgress) * taglineLiftPx
-            },
         )
 
         Spacer(modifier = Modifier.height(metrics.taglineToBarGap))
 
-        // Whisper-thin editorial ink progress rule.
+        // Crisp editorial loader bar with traveling shimmer highlight while active.
         Canvas(
             modifier = Modifier
-                .width(metrics.barWidth)
-                .height(2.5.dp)
-                .graphicsLayer {
-                    alpha = EditorialEase.transform(taglineProgress) * barPulseAlpha
-                },
+                .width(metrics.barWidth + 14.dp)
+                .height(3.dp)
+                .graphicsLayer { alpha = barPulseAlpha },
         ) {
             val r = size.height / 2f
             drawRoundRect(
@@ -832,6 +855,28 @@ private fun BrandLockupBlock(
                     size = Size(width = fillW, height = size.height),
                     cornerRadius = CornerRadius(r, r),
                 )
+                if (showShimmer) {
+                    val beamW = (size.width * 0.34f).coerceAtLeast(18f)
+                    val beamStart = -beamW + (fillW + beamW) * barShimmer.coerceIn(0f, 1f)
+                    val clippedStart = beamStart.coerceAtLeast(0f)
+                    val clippedEnd = (beamStart + beamW).coerceAtMost(fillW)
+                    if (clippedEnd > clippedStart + 0.5f) {
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    shimmerColor,
+                                    Color.Transparent,
+                                ),
+                                startX = beamStart,
+                                endX = beamStart + beamW,
+                            ),
+                            topLeft = Offset(clippedStart, 0f),
+                            size = Size(width = clippedEnd - clippedStart, height = size.height),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                    }
+                }
             }
         }
     }
@@ -842,6 +887,7 @@ private fun GlyphMorphSlot(
     pair: GlyphMorphPair,
     morphProgress: Float,
     settleProgress: Float,
+    activePulse: Float,
     metrics: LoadingScreenMetrics,
     modifier: Modifier = Modifier,
 ) {
@@ -895,7 +941,7 @@ private fun GlyphMorphSlot(
             )
         }
 
-        // Typeset Unicode glyph settling into exact center.
+        // Typeset Unicode glyph settling into exact center with subtle loader wave.
         Text(
             text = pair.cleanUnicode,
             style = MaterialTheme.typography.headlineMedium.copy(
@@ -909,15 +955,15 @@ private fun GlyphMorphSlot(
             softWrap = false,
             modifier = Modifier.graphicsLayer {
                 alpha = cleanAlpha
-                val s = 0.78f + 0.22f * settleProgress
+                val s = (0.78f + 0.22f * settleProgress) + 0.06f * activePulse
                 scaleX = s
                 scaleY = s
-                translationY = (1f - settleProgress) * cleanRisePx
+                translationY = (1f - settleProgress) * cleanRisePx - activePulse * 2f
             },
         )
 
         // Delicate ink-rule stroke beneath the resolved glyph.
-        val strokeColor = cs.primary.copy(alpha = 0.22f + 0.52f * underlineProgress)
+        val strokeColor = cs.primary.copy(alpha = (0.22f + 0.52f * underlineProgress + 0.26f * activePulse).coerceIn(0f, 1f))
         Canvas(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -925,7 +971,8 @@ private fun GlyphMorphSlot(
                 .width(metrics.underlineWidth)
                 .height(1.5.dp),
         ) {
-            val w = size.width * underlineProgress
+            val pulseScale = 1f + 0.14f * activePulse
+            val w = (size.width * underlineProgress * pulseScale).coerceAtMost(size.width * 1.15f)
             if (w > 0.5f) {
                 val startX = (size.width - w) / 2f
                 drawRoundRect(
