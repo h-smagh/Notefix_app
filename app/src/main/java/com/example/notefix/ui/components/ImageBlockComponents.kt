@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -286,6 +288,67 @@ object ImageBlockMath {
         val naturalHeightPx = max(currentWidthPx / naturalAspect.coerceIn(0.18f, 6f), 30f)
         return snapStretchY(newHeightPx / naturalHeightPx)
     }
+
+    /**
+     * Fits an image frame inside [maxWidth] x [maxHeight] while preserving [displayAspect]
+     * strictly so tall/square/4:3 images never squash flat when hitting height caps on tablets.
+     */
+    fun fitImageSize(
+        maxWidth: Dp,
+        maxHeight: Dp,
+        widthFraction: Float,
+        displayAspect: Float,
+    ): Pair<Dp, Dp> {
+        val safeAspect = displayAspect.coerceIn(0.18f, 6f)
+        val safeMaxW = maxWidth.coerceAtLeast(1.dp)
+        val safeMaxH = maxHeight.coerceAtLeast(1.dp)
+        val requestedW = (safeMaxW * widthFraction.coerceIn(0.30f, 1f)).coerceAtLeast(1.dp)
+        val requestedH = requestedW / safeAspect
+        return if (requestedH > safeMaxH) {
+            val fittedW = (safeMaxH * safeAspect).coerceAtMost(safeMaxW).coerceAtLeast(1.dp)
+            fittedW to safeMaxH
+        } else {
+            requestedW to requestedH
+        }
+    }
+}
+
+private data class ImageBlockBudgets(
+    val previewMaxHeight: Dp,
+    val editMaxHeight: Dp,
+    val cropMaxHeight: Dp,
+    val zoomMaxHeight: Dp,
+)
+
+@Composable
+private fun rememberImageBlockBudgets(): ImageBlockBudgets {
+    val cfg = LocalConfiguration.current
+    val screenW = cfg.screenWidthDp
+    val screenH = cfg.screenHeightDp
+    val isTablet = minOf(screenW, screenH) >= 600
+    val isLandscape = screenW > screenH
+    return remember(screenW, screenH) {
+        when {
+            isTablet && isLandscape -> ImageBlockBudgets(
+                previewMaxHeight = 520.dp.coerceAtMost((screenH * 0.62f).dp),
+                editMaxHeight = 480.dp.coerceAtMost((screenH * 0.58f).dp),
+                cropMaxHeight = 440.dp.coerceAtMost((screenH * 0.56f).dp),
+                zoomMaxHeight = (screenH * 0.84f).dp.coerceIn(320.dp, 960.dp),
+            )
+            isTablet -> ImageBlockBudgets(
+                previewMaxHeight = 560.dp.coerceAtMost((screenH * 0.56f).dp),
+                editMaxHeight = 540.dp.coerceAtMost((screenH * 0.52f).dp),
+                cropMaxHeight = 500.dp.coerceAtMost((screenH * 0.52f).dp),
+                zoomMaxHeight = (screenH * 0.84f).dp.coerceIn(320.dp, 960.dp),
+            )
+            else -> ImageBlockBudgets(
+                previewMaxHeight = 380.dp.coerceAtMost((screenH * 0.52f).dp),
+                editMaxHeight = 360.dp.coerceAtMost((screenH * 0.48f).dp),
+                cropMaxHeight = 340.dp.coerceAtMost((screenH * 0.46f).dp),
+                zoomMaxHeight = (screenH * 0.82f).dp.coerceIn(280.dp, 760.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -372,85 +435,94 @@ fun ImageBlockPreview(
     )
     val displayAspect = ImageBlockMath.effectiveAspectRatio(cropAspect, block.stretchY)
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = horizontalAlign,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(widthFraction)
-                .clip(RoundedCornerShape(10.dp))
-                .background(cs.background)
-                .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
+    val budgets = rememberImageBlockBudgets()
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val (drawW, drawH) = ImageBlockMath.fitImageSize(
+            maxWidth = maxWidth,
+            maxHeight = budgets.previewMaxHeight,
+            widthFraction = widthFraction,
+            displayAspect = displayAspect,
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = horizontalAlign,
         ) {
-            if (bitmap != null) {
-                CroppedBitmapCanvas(
-                    bitmap = bitmap,
-                    cropLeft = block.cropLeft,
-                    cropTop = block.cropTop,
-                    cropRight = block.cropRight,
-                    cropBottom = block.cropBottom,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(displayAspect)
-                        .heightIn(max = 380.dp),
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x9E141416))
-                        .clickable(role = Role.Button) { showZoom = true }
-                        .testTag("image_block_zoom"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ZoomIn,
-                        contentDescription = stringResource(R.string.cd_image_zoom),
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
+            Box(
+                modifier = Modifier
+                    .width(if (bitmap != null) drawW else maxWidth * widthFraction)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cs.background)
+                    .border(1.dp, cs.outline, RoundedCornerShape(10.dp)),
+            ) {
+                if (bitmap != null) {
+                    CroppedBitmapCanvas(
+                        bitmap = bitmap,
+                        cropLeft = block.cropLeft,
+                        cropTop = block.cropTop,
+                        cropRight = block.cropRight,
+                        cropBottom = block.cropBottom,
+                        modifier = Modifier
+                            .width(drawW)
+                            .height(drawH),
                     )
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Image,
-                        contentDescription = null,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.image_block_missing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x9E141416))
+                            .clickable(role = Role.Button) { showZoom = true }
+                            .testTag("image_block_zoom"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ZoomIn,
+                            contentDescription = stringResource(R.string.cd_image_zoom),
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Image,
+                            contentDescription = null,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.image_block_missing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                        )
+                    }
                 }
             }
-        }
 
-        if (block.caption.isNotBlank()) {
-            Text(
-                text = block.caption.trim(),
-                textAlign = captionAlign,
-                style = TextStyle(
-                    fontFamily = LoraFamily,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    fontStyle = FontStyle.Italic,
-                    color = cs.onSurfaceVariant,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth(widthFraction)
-                    .padding(top = 6.dp),
-            )
+            if (block.caption.isNotBlank()) {
+                Text(
+                    text = block.caption.trim(),
+                    textAlign = captionAlign,
+                    style = TextStyle(
+                        fontFamily = LoraFamily,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = cs.onSurfaceVariant,
+                    ),
+                    modifier = Modifier
+                        .width(if (bitmap != null) drawW else maxWidth * widthFraction)
+                        .padding(top = 6.dp),
+                )
+            }
         }
     }
 
@@ -507,36 +579,47 @@ private fun ImageZoomDialog(
                 )
             }
 
-            Column(
+            val budgets = rememberImageBlockBudgets()
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = false) {},
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                CroppedBitmapCanvas(
-                    bitmap = bitmap,
-                    cropLeft = cropLeft,
-                    cropTop = cropTop,
-                    cropRight = cropRight,
-                    cropBottom = cropBottom,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(displayAspect)
-                        .heightIn(max = 560.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                val zoomMaxH = if (caption.isNotBlank()) (budgets.zoomMaxHeight - 40.dp).coerceAtLeast(220.dp) else budgets.zoomMaxHeight
+                val (drawW, drawH) = ImageBlockMath.fitImageSize(
+                    maxWidth = maxWidth,
+                    maxHeight = zoomMaxH,
+                    widthFraction = 1f,
+                    displayAspect = displayAspect,
                 )
-                if (caption.isNotBlank()) {
-                    Text(
-                        text = caption.trim(),
-                        textAlign = TextAlign.Center,
-                        style = TextStyle(
-                            fontFamily = LoraFamily,
-                            fontSize = 13.5.sp,
-                            fontStyle = FontStyle.Italic,
-                            color = Color(0xD9FFFFFF),
-                        ),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CroppedBitmapCanvas(
+                        bitmap = bitmap,
+                        cropLeft = cropLeft,
+                        cropTop = cropTop,
+                        cropRight = cropRight,
+                        cropBottom = cropBottom,
+                        modifier = Modifier
+                            .width(drawW)
+                            .height(drawH)
+                            .clip(RoundedCornerShape(12.dp)),
                     )
+                    if (caption.isNotBlank()) {
+                        Text(
+                            text = caption.trim(),
+                            textAlign = TextAlign.Center,
+                            style = TextStyle(
+                                fontFamily = LoraFamily,
+                                fontSize = 13.5.sp,
+                                fontStyle = FontStyle.Italic,
+                                color = Color(0xD9FFFFFF),
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -556,6 +639,7 @@ private fun ImageCropStage(
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    val budgets = rememberImageBlockBudgets()
     val isDark = cs.background.luminance() < 0.5f
     val scrimColor = if (isDark) Color(0xA809090B) else Color(0x8A1A1918)
     val cropHandleCd = stringResource(R.string.cd_image_crop_handle)
@@ -612,7 +696,7 @@ private fun ImageCropStage(
                 contentAlignment = Alignment.Center,
             ) {
                 val maxStageW = maxWidth
-                val maxStageH = 300.dp
+                val maxStageH = budgets.cropMaxHeight
                 val safeAspect = naturalAspect.coerceIn(0.25f, 4f)
                 val targetW = (maxStageH * safeAspect).coerceAtMost(maxStageW)
                 val targetH = targetW / safeAspect
@@ -979,6 +1063,7 @@ internal fun VisualImageBlockEditor(
             }
 
             // Resizable / stretchable stage with 4 corner dots (resize) and 4 edge pills (stretch)
+            val budgets = rememberImageBlockBudgets()
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -995,15 +1080,23 @@ internal fun VisualImageBlockEditor(
                 val showLeftEdge = widthPct >= 100 || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.RIGHT
                 val showRightEdge = widthPct >= 100 || state.imageAlign == ImageAlign.CENTER || state.imageAlign == ImageAlign.LEFT
 
-                val currentFrameWidthPx = trackWidthPx * frameWidthFraction
-                val currentFrameHeightPx = (currentFrameWidthPx / displayAspect).coerceAtMost(with(density) { 360.dp.toPx() })
+                val (drawW, drawH) = ImageBlockMath.fitImageSize(
+                    maxWidth = maxWidth,
+                    maxHeight = budgets.editMaxHeight,
+                    widthFraction = frameWidthFraction,
+                    displayAspect = displayAspect,
+                )
+                val currentFrameWidthPx = with(density) { drawW.toPx() }.coerceAtLeast(40f)
+                val currentFrameHeightPx = with(density) { drawH.toPx() }.coerceAtLeast(40f)
+                val latestFrameWidthPx by rememberUpdatedState(currentFrameWidthPx)
+                val latestFrameHeightPx by rememberUpdatedState(currentFrameHeightPx)
 
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = frameAlignment,
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxWidth(frameWidthFraction),
+                        modifier = Modifier.width(if (bitmap != null) drawW else maxWidth * frameWidthFraction),
                     ) {
                         Box(
                             modifier = Modifier
@@ -1024,9 +1117,8 @@ internal fun VisualImageBlockEditor(
                                     cropRight = state.imageCropRight,
                                     cropBottom = state.imageCropBottom,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(displayAspect)
-                                        .heightIn(max = 360.dp),
+                                        .width(drawW)
+                                        .height(drawH),
                                 )
                             } else {
                                 Box(
@@ -1098,9 +1190,8 @@ internal fun VisualImageBlockEditor(
                                             onDragStart = {
                                                 active = true
                                                 startPct = latestWidthPct
-                                                val w = trackWidthPx * (startPct / 100f)
-                                                startW = w
-                                                startH = w / ImageBlockMath.effectiveAspectRatio(latestCropAspect, latestStretchY)
+                                                startW = latestFrameWidthPx
+                                                startH = latestFrameHeightPx
                                                 accumX = 0f
                                                 accumY = 0f
                                                 state.recordImageGestureStart()
@@ -1168,7 +1259,7 @@ internal fun VisualImageBlockEditor(
                                         detectDragGestures(
                                             onDragStart = {
                                                 active = true
-                                                startH = currentFrameHeightPx
+                                                startH = latestFrameHeightPx
                                                 accumY = 0f
                                                 state.recordImageGestureStart()
                                                 dragHudText = String.format(Locale.US, "Stretch H · %.2f×", latestStretchY)
@@ -1184,11 +1275,10 @@ internal fun VisualImageBlockEditor(
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
                                                 accumY += dragAmount.y
-                                                val wPx = trackWidthPx * (latestWidthPct / 100f)
                                                 val nextStretch = ImageBlockMath.stretchHeightForEdgeDrag(
                                                     startHeightPx = startH,
                                                     signedDeltaPx = accumY * dirY,
-                                                    currentWidthPx = wPx,
+                                                    currentWidthPx = latestFrameWidthPx,
                                                     naturalAspect = latestCropAspect,
                                                 )
                                                 state.setImageStretchLive(nextStretch)
@@ -1234,7 +1324,7 @@ internal fun VisualImageBlockEditor(
                                             onDragStart = {
                                                 active = true
                                                 startPct = latestWidthPct
-                                                startH = currentFrameHeightPx
+                                                startH = latestFrameHeightPx
                                                 accumX = 0f
                                                 state.recordImageGestureStart()
                                                 dragHudText = "Stretch W · $startPct%"
