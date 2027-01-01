@@ -580,7 +580,7 @@ internal fun VisualImageBlockEditor(
                         }
 
                         // Monochrome floating live HUD pill while dragging
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = dragHudText != null,
                             enter = fadeIn(),
                             exit = fadeOut(),
