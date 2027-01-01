@@ -57,7 +57,14 @@
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Manage default formatting options applied to every converted note.</string>
     <string name="settings_section_conversion">Conversion options</string>
-    <string name="settings_section_appearance">Theme transition</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_mode_system">System</string>
+    <string name="settings_theme_mode_light">Light</string>
+    <string name="settings_theme_mode_dark">Dark</string>
+    <string name="settings_theme_desc_system">Follows your device theme</string>
+    <string name="settings_theme_desc_light">Always use light mode</string>
+    <string name="settings_theme_desc_dark">Always use dark mode</string>
     <string name="settings_transition_center">Expand from center</string>
     <string name="settings_transition_center_desc">Start the reveal animation from the center of the screen instead of the toggle button</string>
     <string name="settings_section_navigation">Navigation</string>

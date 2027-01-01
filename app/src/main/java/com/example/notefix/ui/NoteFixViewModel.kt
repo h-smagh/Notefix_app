@@ -7,6 +7,7 @@ import com.example.notefix.data.ExportFormat
 import com.example.notefix.data.PersonalNote
 import com.example.notefix.data.PersonalNotesStore
 import com.example.notefix.data.PreferencesStore
+import com.example.notefix.data.ThemeMode
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.FixResult
 import com.example.notefix.engine.LatexFixer
@@ -40,7 +41,7 @@ data class NoteFixUiState(
     val returnToEditorFromStudio: Boolean = false,
     val rawInput: String = "",
     val options: FixOptions = FixOptions(),
-    val darkMode: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeTransitionFromCenter: Boolean = false,
     val verticalDockOnWide: Boolean = true,
     val blockBorderEffectEnabled: Boolean = true,
@@ -188,7 +189,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         run {
             val savedInput = store.loadInput()
             val savedOptions = store.loadOptions()
-            val savedDark = store.loadDarkMode()
+            val savedThemeMode = store.loadThemeMode()
             val savedFromCenter = store.loadThemeTransitionFromCenter()
             val savedVerticalDockOnWide = store.loadVerticalDockOnWide()
             val savedBlockBorderEffect = store.loadBlockBorderEffectEnabled()
@@ -198,7 +199,7 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
             NoteFixUiState(
                 rawInput = savedInput,
                 options = savedOptions,
-                darkMode = savedDark,
+                themeMode = savedThemeMode,
                 themeTransitionFromCenter = savedFromCenter,
                 verticalDockOnWide = savedVerticalDockOnWide,
                 blockBorderEffectEnabled = savedBlockBorderEffect,
@@ -270,10 +271,13 @@ class NoteFixViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(outputViewMode = viewMode) }
     }
 
-    fun toggleDarkMode() {
-        val next = !_uiState.value.darkMode
-        store.saveDarkMode(next)
-        _uiState.update { it.copy(darkMode = next) }
+    fun setThemeMode(mode: ThemeMode) {
+        store.saveThemeMode(mode)
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun toggleDarkMode(currentIsDark: Boolean) {
+        setThemeMode(if (currentIsDark) ThemeMode.LIGHT else ThemeMode.DARK)
     }
 
     fun setThemeTransitionFromCenter(fromCenter: Boolean) {

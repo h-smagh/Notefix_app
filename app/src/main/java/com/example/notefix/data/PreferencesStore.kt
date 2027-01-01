@@ -4,6 +4,12 @@ import android.content.Context
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.OutputMode
 
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
 class PreferencesStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -36,6 +42,28 @@ class PreferencesStore(context: Context) {
             .putBoolean(KEY_FORMAT_TABLES, options.formatTables)
             .putBoolean(KEY_PRESERVE_STYLES, options.preserveBoldItalic)
             .apply()
+    }
+
+    fun loadThemeMode(): ThemeMode {
+        val savedName = prefs.getString(KEY_THEME_MODE, null)
+        if (savedName != null) {
+            return ThemeMode.entries.firstOrNull { it.name == savedName } ?: ThemeMode.SYSTEM
+        }
+        return if (prefs.contains(KEY_DARK_MODE)) {
+            if (prefs.getBoolean(KEY_DARK_MODE, false)) ThemeMode.DARK else ThemeMode.LIGHT
+        } else {
+            ThemeMode.SYSTEM
+        }
+    }
+
+    fun saveThemeMode(mode: ThemeMode) {
+        val editor = prefs.edit().putString(KEY_THEME_MODE, mode.name)
+        when (mode) {
+            ThemeMode.LIGHT -> editor.putBoolean(KEY_DARK_MODE, false)
+            ThemeMode.DARK -> editor.putBoolean(KEY_DARK_MODE, true)
+            ThemeMode.SYSTEM -> Unit
+        }
+        editor.apply()
     }
 
     fun loadDarkMode(): Boolean {
@@ -129,6 +157,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_FORMAT_TABLES = "notefix_format_tables_v1"
         private const val KEY_PRESERVE_STYLES = "notefix_preserve_styles_v1"
         private const val KEY_DARK_MODE = "notefix_theme_v1"
+        private const val KEY_THEME_MODE = "notefix_theme_mode_v1"
         private const val KEY_THEME_TRANSITION_CENTER = "notefix_theme_transition_center_v1"
         private const val KEY_VERTICAL_DOCK_WIDE = "notefix_vertical_dock_wide_v1"
         private const val KEY_BLOCK_BORDER_EFFECT = "notefix_block_border_effect_v1"

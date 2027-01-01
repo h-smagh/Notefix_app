@@ -18,9 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Subscript
 import androidx.compose.material.icons.outlined.TableChart
@@ -34,16 +37,29 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.notefix.data.ThemeMode
 import com.example.notefix.engine.FixOptions
 import com.example.notefix.engine.OutputMode
 import com.example.notefix.ui.theme.LocalNoteFixColors
@@ -51,10 +67,12 @@ import com.example.notefix.ui.theme.LocalNoteFixColors
 @Composable
 fun SettingsScreen(
     options: FixOptions,
+    themeMode: ThemeMode,
     themeTransitionFromCenter: Boolean,
     verticalDockOnWide: Boolean,
     blockBorderEffectEnabled: Boolean,
     onChangeOptions: (FixOptions) -> Unit,
+    onSelectThemeMode: (ThemeMode, Offset?) -> Unit,
     onToggleTransitionFromCenter: (Boolean) -> Unit,
     onToggleVerticalDockOnWide: (Boolean) -> Unit,
     onToggleBlockBorderEffect: (Boolean) -> Unit,
@@ -176,16 +194,23 @@ fun SettingsScreen(
                     shadowElevation = 1.5.dp,
                     border = BorderStroke(1.dp, cs.outline),
                 ) {
-                    SettingToggleRow(
-                        icon = Icons.Outlined.CenterFocusWeak,
-                        title = stringResource(R.string.settings_transition_center),
-                        description = stringResource(R.string.settings_transition_center_desc),
-                        checked = themeTransitionFromCenter,
-                        testTag = "opt_transition_center",
-                        onToggle = {
-                            onToggleTransitionFromCenter(!themeTransitionFromCenter)
-                        },
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemeModeSelectorRow(
+                            selectedMode = themeMode,
+                            onSelectMode = onSelectThemeMode,
+                        )
+                        HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                        SettingToggleRow(
+                            icon = Icons.Outlined.CenterFocusWeak,
+                            title = stringResource(R.string.settings_transition_center),
+                            description = stringResource(R.string.settings_transition_center_desc),
+                            checked = themeTransitionFromCenter,
+                            testTag = "opt_transition_center",
+                            onToggle = {
+                                onToggleTransitionFromCenter(!themeTransitionFromCenter)
+                            },
+                        )
+                    }
                 }
             }
 
@@ -354,3 +379,133 @@ private fun SettingToggleRow(
         )
     }
 }
+
+@Composable
+private fun ThemeModeSelectorRow(
+    selectedMode: ThemeMode,
+    onSelectMode: (ThemeMode, Offset?) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+
+    val icon = when (selectedMode) {
+        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+        ThemeMode.DARK -> Icons.Outlined.DarkMode
+    }
+    val description = when (selectedMode) {
+        ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_desc_system)
+        ThemeMode.LIGHT -> stringResource(R.string.settings_theme_desc_light)
+        ThemeMode.DARK -> stringResource(R.string.settings_theme_desc_dark)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cs.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = cs.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_theme_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
+            }
+        }
+
+        val options = listOf(
+            Triple(ThemeMode.SYSTEM, R.string.settings_theme_mode_system, Icons.Outlined.BrightnessAuto),
+            Triple(ThemeMode.LIGHT, R.string.settings_theme_mode_light, Icons.Outlined.LightMode),
+            Triple(ThemeMode.DARK, R.string.settings_theme_mode_dark, Icons.Outlined.DarkMode),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(cs.surfaceVariant)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            options.forEach { (mode, labelRes, optionIcon) ->
+                val isSelected = selectedMode == mode
+                var segmentCenter by remember { mutableStateOf<Offset?>(null) }
+                val tag = "theme_mode_${mode.name.lowercase()}"
+
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .onGloballyPositioned { coords ->
+                            segmentCenter = coords.boundsInRoot().center
+                        }
+                        .semantics { selected = isSelected }
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(
+                            role = Role.RadioButton,
+                            onClick = { onSelectMode(mode, segmentCenter) },
+                        )
+                        .testTag(tag),
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isSelected) colors.segmentActive else Color.Transparent,
+                    border = if (isSelected) BorderStroke(1.dp, cs.outline) else null,
+                    shadowElevation = if (isSelected) 1.dp else 0.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            imageVector = optionIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

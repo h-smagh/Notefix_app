@@ -23,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -83,6 +84,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.notefix.data.ClipboardHelper
 import com.example.notefix.data.NoteExporter
+import com.example.notefix.data.ThemeMode
 import com.example.notefix.ui.AppOverlay
 import com.example.notefix.ui.AppTab
 import com.example.notefix.ui.NoteFixViewModel
@@ -137,8 +139,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(state.darkMode) {
-                if (state.darkMode) {
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDarkMode = when (state.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(effectiveDarkMode) {
+                if (effectiveDarkMode) {
                     enableEdgeToEdge(
                         statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
                         navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -157,7 +166,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            NoteFixTheme(darkTheme = state.darkMode) {
+            NoteFixTheme(darkTheme = effectiveDarkMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (mountMainApp) {
                         LaunchedEffect(Unit) {
@@ -167,6 +176,8 @@ class MainActivity : ComponentActivity() {
                             NoteFixApp(
                                 viewModel = vm,
                                 revealController = revealController,
+                                effectiveDarkMode = effectiveDarkMode,
+                                systemDark = systemDark,
                             )
                         }
                     }
@@ -202,6 +213,8 @@ class MainActivity : ComponentActivity() {
 private fun NoteFixApp(
     viewModel: NoteFixViewModel,
     revealController: ThemeRevealController,
+    effectiveDarkMode: Boolean,
+    systemDark: Boolean,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -615,13 +628,13 @@ private fun NoteFixApp(
                 },
                 topBar = {
                     NoteFixTopBar(
-                        darkMode = state.darkMode,
+                        darkMode = effectiveDarkMode,
                         onToggleDarkMode = { buttonCenter ->
                             revealController.toggleTheme(
                                 originInRoot = buttonCenter,
                                 fromCenter = state.themeTransitionFromCenter,
                                 durationMillis = 420,
-                                onApplyTheme = viewModel::toggleDarkMode,
+                                onApplyTheme = { viewModel.toggleDarkMode(effectiveDarkMode) },
                             )
                         },
                         onBrandClick = { viewModel.selectTab(AppTab.CONVERTER) },
@@ -696,10 +709,30 @@ private fun NoteFixApp(
 
                             AppTab.SETTINGS -> SettingsScreen(
                                 options = state.options,
+                                themeMode = state.themeMode,
                                 themeTransitionFromCenter = state.themeTransitionFromCenter,
                                 verticalDockOnWide = state.verticalDockOnWide,
                                 blockBorderEffectEnabled = state.blockBorderEffectEnabled,
                                 onChangeOptions = viewModel::updateOptions,
+                                onSelectThemeMode = { mode, origin ->
+                                    if (mode != state.themeMode) {
+                                        val targetIsDark = when (mode) {
+                                            ThemeMode.SYSTEM -> systemDark
+                                            ThemeMode.LIGHT -> false
+                                            ThemeMode.DARK -> true
+                                        }
+                                        if (targetIsDark != effectiveDarkMode) {
+                                            revealController.toggleTheme(
+                                                originInRoot = origin,
+                                                fromCenter = state.themeTransitionFromCenter,
+                                                durationMillis = 420,
+                                                onApplyTheme = { viewModel.setThemeMode(mode) },
+                                            )
+                                        } else {
+                                            viewModel.setThemeMode(mode)
+                                        }
+                                    }
+                                },
                                 onToggleTransitionFromCenter = viewModel::setThemeTransitionFromCenter,
                                 onToggleVerticalDockOnWide = viewModel::setVerticalDockOnWide,
                                 onToggleBlockBorderEffect = viewModel::setBlockBorderEffectEnabled,
