@@ -121,9 +121,9 @@ object EditableItemHelper {
         val clampedStretch = block.stretchY.coerceIn(0.4f, 2.5f)
         if (clampedWidth != 100) {
             attrs.add("width=$clampedWidth")
-            if (block.align != ImageAlign.CENTER) {
-                attrs.add("align=${block.align.token}")
-            }
+        }
+        if (block.align != ImageAlign.CENTER) {
+            attrs.add("align=${block.align.token}")
         }
         if (kotlin.math.abs(clampedStretch - 1f) > 0.015f) {
             attrs.add(String.format(java.util.Locale.US, "stretch=%.2f", clampedStretch))

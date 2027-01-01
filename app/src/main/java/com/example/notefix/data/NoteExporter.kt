@@ -1222,8 +1222,9 @@ object NoteExporter {
                             drawHeight = maxHeight
                             drawWidth *= capRatio
                         }
+                        val isNarrower = drawWidth < contentWidth - 1f
                         val xOffset = when {
-                            widthPct >= 100 -> (contentWidth - drawWidth) / 2f
+                            !isNarrower -> (contentWidth - drawWidth) / 2f
                             block.align == ImageAlign.LEFT -> 0f
                             block.align == ImageAlign.RIGHT -> contentWidth - drawWidth
                             else -> (contentWidth - drawWidth) / 2f
@@ -1237,7 +1238,7 @@ object NoteExporter {
                                 italic = true,
                             )
                             val alignment = when {
-                                widthPct >= 100 -> Layout.Alignment.ALIGN_CENTER
+                                !isNarrower -> Layout.Alignment.ALIGN_CENTER
                                 block.align == ImageAlign.LEFT -> Layout.Alignment.ALIGN_NORMAL
                                 block.align == ImageAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
                                 else -> Layout.Alignment.ALIGN_CENTER
