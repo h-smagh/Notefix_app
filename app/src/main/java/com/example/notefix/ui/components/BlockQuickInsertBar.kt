@@ -1,8 +1,12 @@
 package com.example.notefix.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +15,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,10 +56,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.notefix.ui.EditableItemKind
+import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import com.example.notefix.ui.theme.PlusJakartaSansFamily
 import com.example.notefix.ui.theme.SourceSerifMathFamily
@@ -272,6 +283,174 @@ fun BlockKindDragGhost(
                 ),
                 color = cs.onPrimary,
             )
+        }
+    }
+}
+
+@Composable
+fun BlockQuickInsertVerticalMenu(
+    onInsertKind: (EditableItemKind) -> Unit,
+    testTagPrefix: String = "header_quick_add",
+    draggingKind: EditableItemKind? = null,
+    maxHeight: Dp = 420.dp,
+    onDragInsertStart: ((kind: EditableItemKind, rootPosition: Offset) -> Unit)? = null,
+    onDragInsertMove: ((rootPosition: Offset) -> Unit)? = null,
+    onDragInsertEnd: (() -> Unit)? = null,
+    onDragInsertCancel: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val colors = LocalNoteFixColors.current
+    val latestOnDragStart by rememberUpdatedState(onDragInsertStart)
+    val latestOnDragMove by rememberUpdatedState(onDragInsertMove)
+    val latestOnDragEnd by rememberUpdatedState(onDragInsertEnd)
+    val latestOnDragCancel by rememberUpdatedState(onDragInsertCancel)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surface,
+        border = BorderStroke(1.dp, cs.outline),
+        shadowElevation = 12.dp,
+        tonalElevation = 0.dp,
+        modifier = modifier
+            .width(232.dp)
+            .heightIn(max = maxHeight)
+            .testTag("${testTagPrefix}_vertical_menu"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.headerSurface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.editor_insert_block_title).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp,
+                    ),
+                    color = colors.textMuted,
+                )
+                Text(
+                    text = stringResource(R.string.editor_insert_block_hint),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.textMuted,
+                )
+            }
+            HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                QUICK_BLOCK_ICONS.forEach { item ->
+                    val cd = stringResource(R.string.cd_quick_add_block, stringResource(item.titleRes))
+                    val isBeingDragged = draggingKind == item.kind
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isHovered by interactionSource.collectIsHoveredAsState()
+                    var rowRootOrigin by remember { mutableStateOf(Offset.Zero) }
+                    val rowShape = RoundedCornerShape(9.dp)
+
+                    Surface(
+                        shape = rowShape,
+                        color = when {
+                            isBeingDragged -> cs.primaryContainer
+                            isHovered -> cs.surfaceVariant
+                            else -> Color.Transparent
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isBeingDragged -> cs.primary
+                                isHovered -> colors.borderSubtle
+                                else -> Color.Transparent
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp)
+                            .alpha(if (isBeingDragged) 0.55f else 1f)
+                            .onGloballyPositioned { rowRootOrigin = it.positionInRoot() }
+                            .clip(rowShape)
+                            .hoverable(interactionSource)
+                            .clickable { onInsertKind(item.kind) }
+                            .then(
+                                if (onDragInsertStart != null) {
+                                    Modifier.pointerInput(item.kind) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { localOffset ->
+                                                latestOnDragStart?.invoke(item.kind, rowRootOrigin + localOffset)
+                                            },
+                                            onDrag = { change, _ ->
+                                                change.consume()
+                                                latestOnDragMove?.invoke(rowRootOrigin + change.position)
+                                            },
+                                            onDragEnd = {
+                                                latestOnDragEnd?.invoke()
+                                            },
+                                            onDragCancel = {
+                                                latestOnDragCancel?.invoke()
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = cd
+                            }
+                            .testTag("${testTagPrefix}_${item.kind.name.lowercase()}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(cs.surfaceVariant),
+                            ) {
+                                QuickBlockGlyph(
+                                    item = item,
+                                    tint = if (item.kind == EditableItemKind.EQUATION || isBeingDragged) {
+                                        cs.primary
+                                    } else {
+                                        cs.onSurface
+                                    },
+                                )
+                            }
+                            Text(
+                                text = stringResource(item.titleRes),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = cs.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.DragIndicator,
+                                contentDescription = null,
+                                tint = colors.textMuted.copy(alpha = if (isHovered || isBeingDragged) 0.85f else 0.45f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -162,6 +162,7 @@ import com.example.notefix.ui.components.BlockFormatToolbarBar
 import com.example.notefix.ui.components.BlockKindDragGhost
 import com.example.notefix.ui.components.BlockModeSegmentedToggle
 import com.example.notefix.ui.components.BlockQuickInsertBar
+import com.example.notefix.ui.components.BlockQuickInsertVerticalMenu
 import com.example.notefix.ui.components.FolderPickerDialog
 import com.example.notefix.ui.components.NoteOutlineModalSheet
 import com.example.notefix.ui.components.NoteOutlineSideDrawer
@@ -328,6 +329,7 @@ fun BlockEditorScreen(
     var draggingNewKind by remember { mutableStateOf<EditableItemKind?>(null) }
     var draggingFromAddButton by remember { mutableStateOf(false) }
     var addBlockRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    var bottomBarHeightPx by remember { mutableFloatStateOf(0f) }
     var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
     var dropTarget by remember { mutableStateOf<NewBlockDropTarget?>(null) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -1233,35 +1235,103 @@ fun BlockEditorScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    EditorFilterChip(
-                        label = "All (${items.size})",
-                        selected = allSelected,
-                        onClick = onSelectAll,
-                        testTag = "filter_all",
-                    )
-                    availableKinds.forEach { kind ->
-                        val kindCount = items.count { it.kind == kind }
-                        val kindOnlySelected = kindCount > 0 &&
-                            items.all { if (it.kind == kind) it.selected else !it.selected }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         EditorFilterChip(
-                            label = "${kind.pluralLabel} ($kindCount)",
-                            selected = kindOnlySelected,
-                            onClick = { onSelectByKind(kind) },
-                            testTag = "filter_${kind.name.lowercase()}",
+                            label = "All (${items.size})",
+                            selected = allSelected,
+                            onClick = onSelectAll,
+                            testTag = "filter_all",
                         )
+                        availableKinds.forEach { kind ->
+                            val kindCount = items.count { it.kind == kind }
+                            val kindOnlySelected = kindCount > 0 &&
+                                items.all { if (it.kind == kind) it.selected else !it.selected }
+                            EditorFilterChip(
+                                label = "${kind.pluralLabel} ($kindCount)",
+                                selected = kindOnlySelected,
+                                onClick = { onSelectByKind(kind) },
+                                testTag = "filter_${kind.name.lowercase()}",
+                            )
+                        }
                     }
-                    if (selectedCount > 0) {
-                        EditorFilterChip(
-                            label = stringResource(R.string.clear_label),
-                            selected = false,
-                            onClick = onClearSelection,
-                            testTag = "filter_clear",
-                        )
+                    AnimatedVisibility(
+                        visible = selectedCount > 0,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(120)),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(22.dp)
+                                    .background(cs.outline),
+                            )
+                            val clearHoverSource = remember { MutableInteractionSource() }
+                            val isClearHovered by clearHoverSource.collectIsHoveredAsState()
+                            val clearBorderColor = if (isClearHovered) {
+                                colors.danger.copy(alpha = 0.65f)
+                            } else {
+                                cs.outline
+                            }
+                            Surface(
+                                onClick = onClearSelection,
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (isClearHovered) colors.dangerContainer else Color.Transparent,
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .hoverable(clearHoverSource)
+                                    .drawBehind {
+                                        val strokeWidth = 1.dp.toPx()
+                                        val radiusPx = 9.dp.toPx()
+                                        drawRoundRect(
+                                            color = clearBorderColor,
+                                            cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                            style = Stroke(
+                                                width = strokeWidth,
+                                                pathEffect = PathEffect.dashPathEffect(
+                                                    floatArrayOf(8f, 6f),
+                                                    0f,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                    .testTag("filter_clear"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = null,
+                                        tint = if (isClearHovered) colors.danger else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.clear_label),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = if (isClearHovered) colors.danger else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1737,6 +1807,7 @@ fun BlockEditorScreen(
             Surface(
                 color = colors.headerSurface,
                 tonalElevation = 0.dp,
+                modifier = Modifier.onSizeChanged { bottomBarHeightPx = it.height.toFloat() },
             ) {
                 Column(
                     modifier = Modifier
@@ -1795,7 +1866,7 @@ fun BlockEditorScreen(
                                     )
                                 }
                                 AnimatedVisibility(
-                                    visible = !selectionMode && showHeaderQuickPicker,
+                                    visible = !isExpandedWidth && !selectionMode && showHeaderQuickPicker,
                                     enter = expandVertically(spring()) + fadeIn(),
                                     exit = shrinkVertically(spring()) + fadeOut(),
                                 ) {
@@ -2171,6 +2242,59 @@ fun BlockEditorScreen(
                     }
                 },
                 onDismiss = { showOutline = false },
+            )
+        }
+
+        // Anchored Option A vertical Insert Block popover for landscape / expanded widths
+        val popoverBottomDp = with(density) { bottomBarHeightPx.toDp() } + 6.dp
+        val popoverStartDp = with(density) {
+            (addBlockRootOrigin.x - rootOrigin.x).toDp()
+        }.coerceIn(16.dp, (maxWidth - 248.dp).coerceAtLeast(16.dp))
+        val popoverMaxHeight = (maxHeight - popoverBottomDp - 16.dp).coerceAtLeast(180.dp)
+        AnimatedVisibility(
+            visible = isExpandedWidth && !selectionMode && activeDraftState == null && showHeaderQuickPicker,
+            enter = fadeIn(tween(150)) + slideInVertically(
+                initialOffsetY = { it / 6 },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ),
+            exit = fadeOut(tween(120)) + slideOutVertically(
+                targetOffsetY = { it / 6 },
+                animationSpec = tween(130),
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = popoverStartDp, bottom = popoverBottomDp)
+                .zIndex(7f),
+        ) {
+            BlockQuickInsertVerticalMenu(
+                onInsertKind = { kind -> insertAndEdit(kind, beforeItemId = null) },
+                testTagPrefix = "header_quick_add",
+                draggingKind = draggingNewKind,
+                maxHeight = popoverMaxHeight,
+                onDragInsertStart = { kind, rootPos ->
+                    commitActiveEditAndClose()
+                    activeKindFilter = null
+                    showFilterSheet = false
+                    if (selectionMode) selectionMode = false
+                    draggingNewKind = kind
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    updateDropTarget(rootPos, kind)
+                },
+                onDragInsertMove = { rootPos ->
+                    updateDropTarget(rootPos)
+                },
+                onDragInsertEnd = {
+                    finishNewBlockDrag()
+                },
+                onDragInsertCancel = {
+                    clearNewBlockDrag()
+                },
+                modifier = Modifier
+                    .hoverable(quickPickerHoverSource)
+                    .alpha(if (draggingNewKind != null) 0.25f else 1f),
             )
         }
 

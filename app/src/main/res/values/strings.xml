@@ -361,4 +361,6 @@
     <string name="editor_filter_showing">Showing %1$s (%2$d)</string>
     <string name="editor_action_show_all">Show all</string>
     <string name="editor_rule_label">Rule</string>
+    <string name="editor_insert_block_title">Insert block</string>
+    <string name="editor_insert_block_hint">tap or drag</string>
 </resources>
