@@ -310,7 +310,7 @@ fun BlockQuickInsertVerticalMenu(
         shape = RoundedCornerShape(14.dp),
         color = cs.surface,
         border = BorderStroke(1.dp, cs.outline),
-        shadowElevation = 12.dp,
+        shadowElevation = if (draggingKind != null) 0.dp else 12.dp,
         tonalElevation = 0.dp,
         modifier = modifier
             .width(232.dp)

@@ -2294,7 +2294,7 @@ fun BlockEditorScreen(
                 },
                 modifier = Modifier
                     .hoverable(quickPickerHoverSource)
-                    .alpha(if (draggingNewKind != null) 0.25f else 1f),
+                    .alpha(if (draggingNewKind != null) 0f else 1f),
             )
         }
 
