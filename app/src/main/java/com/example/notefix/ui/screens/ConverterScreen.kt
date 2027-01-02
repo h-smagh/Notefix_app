@@ -102,6 +102,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -150,6 +152,8 @@ fun ConverterScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
     val focusManager = LocalFocusManager.current
@@ -187,6 +191,7 @@ fun ConverterScreen(
 
     val latestHasContent by rememberUpdatedState(state.hasContent)
     val latestIsWide by rememberUpdatedState(isWideLayout)
+    val latestIsLandscape by rememberUpdatedState(isLandscape)
     val latestOutputTop by rememberUpdatedState(outputTopInRoot)
     val latestInputTop by rememberUpdatedState(inputTopInRoot)
     val latestViewportTop by rememberUpdatedState(viewportTopInRoot)
@@ -225,6 +230,7 @@ fun ConverterScreen(
                 jumpPillVisible && latestImeVisible -> 76.dp
                 jumpPillVisible -> 148.dp
                 !latestIsWide && !latestImeVisible -> 88.dp
+                latestIsLandscape && latestImeVisible -> 40.dp
                 else -> 32.dp
             }.toPx()
         }
@@ -291,14 +297,14 @@ fun ConverterScreen(
         if (inputScrollState.value != 0) {
             inputScrollState.scrollTo(0)
         }
-        if (latestIsWide) {
+        if (latestIsLandscape) {
+            // Allow hero subtitle collapse animation to settle before pinning panes higher in landscape
+            delay(80)
+            scrollToRootY(latestInputTop)
+        } else {
             if (outerScrollState.value != 0) {
                 outerScrollState.animateScrollTo(0, animationSpec = tween(260))
             }
-        } else {
-            // Allow hero subtitle collapse animation to settle slightly before aligning Input header
-            delay(80)
-            scrollToRootY(latestInputTop)
         }
     }
 
@@ -309,16 +315,16 @@ fun ConverterScreen(
         }
     }
 
-    // Keep Input header anchored when gaining focus
+    // Keep outer scroll at top in portrait; pin panes higher in landscape when gaining focus
     LaunchedEffect(isInputFocused) {
         if (!prevInputFocused && isInputFocused) {
             delay(100)
-            if (latestIsWide) {
+            if (latestIsLandscape) {
+                scrollToRootY(latestInputTop)
+            } else {
                 if (outerScrollState.value > 0) {
                     outerScrollState.animateScrollTo(0, animationSpec = tween(240))
                 }
-            } else {
-                scrollToRootY(latestInputTop)
             }
         }
         prevInputFocused = isInputFocused
@@ -330,12 +336,12 @@ fun ConverterScreen(
         prevImeVisible = isImeVisible
         if (!wasVisible && isImeVisible && isInputFocused) {
             delay(120)
-            if (latestIsWide) {
+            if (latestIsLandscape) {
+                scrollToRootY(latestInputTop)
+            } else {
                 if (outerScrollState.value > 0) {
                     outerScrollState.animateScrollTo(0, animationSpec = tween(240))
                 }
-            } else {
-                scrollToRootY(latestInputTop)
             }
         } else if (wasVisible && !isImeVisible) {
             val hadEdits = editedInSession
@@ -441,6 +447,7 @@ fun ConverterScreen(
                     minBodyHeight = paneMinHeight,
                     maxBodyHeight = paneMaxHeight,
                     scrollState = inputScrollState,
+                    isLandscape = isLandscape,
                     shineProgress = { shineProgress.value },
                     onFocusChanged = { focused -> isInputFocused = focused },
                     onChangeInput = { newValue ->
@@ -617,6 +624,7 @@ private fun InputEditorPane(
     minBodyHeight: Dp,
     maxBodyHeight: Dp,
     scrollState: ScrollState,
+    isLandscape: Boolean,
     shineProgress: () -> Float,
     onFocusChanged: (Boolean) -> Unit,
     onChangeInput: (String) -> Unit,
@@ -636,7 +644,7 @@ private fun InputEditorPane(
 
     val textTopPaddingPx = with(density) { 14.dp.toPx() }
     val innerTopMarginPx = with(density) { 12.dp.toPx() }
-    val innerBottomMarginPx = with(density) { 28.dp.toPx() }
+    val innerBottomMarginPx = with(density) { (if (isLandscape) 76.dp else 28.dp).toPx() }
 
     var textFieldValue by remember {
         mutableStateOf(
@@ -679,14 +687,15 @@ private fun InputEditorPane(
         val contentCursorTop = textTopPaddingPx + cursorRect.top
         val contentCursorBottom = textTopPaddingPx + cursorRect.bottom
 
+        val effectiveBottomMarginPx = innerBottomMarginPx.coerceAtMost(editorBoxHeightPx * 0.45f)
         val innerMax = scrollState.maxValue
         val curInner = scrollState.value
         val targetInner = if (innerMax in 1 until Int.MAX_VALUE) {
             when {
                 contentCursorTop - innerTopMarginPx < curInner ->
                     (contentCursorTop - innerTopMarginPx).roundToInt().coerceIn(0, innerMax)
-                contentCursorBottom + innerBottomMarginPx > curInner + editorBoxHeightPx ->
-                    (contentCursorBottom + innerBottomMarginPx - editorBoxHeightPx).roundToInt().coerceIn(0, innerMax)
+                contentCursorBottom + effectiveBottomMarginPx > curInner + editorBoxHeightPx ->
+                    (contentCursorBottom + effectiveBottomMarginPx - editorBoxHeightPx).roundToInt().coerceIn(0, innerMax)
                 else -> curInner
             }
         } else {
