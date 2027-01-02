@@ -754,6 +754,7 @@ internal fun BlockEditorBody(
     state: BlockEditorDraftState,
     allowKindChange: Boolean,
     showModeHeader: Boolean = true,
+    showHeadingLevelRow: Boolean = true,
     showHintText: Boolean = true,
     compactHeights: Boolean = false,
     autoFocus: Boolean = false,
@@ -879,32 +880,34 @@ internal fun BlockEditorBody(
             if (editMode == BlockEditMode.VISUAL) {
                 when (kind) {
                     EditableItemKind.HEADING -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            (1..4).forEach { lvl ->
-                                val selected = state.headingLevel == lvl
-                                Surface(
-                                    onClick = { state.headingLevel = lvl },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) cs.primaryContainer else cs.surfaceVariant,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) cs.primary.copy(alpha = 0.4f) else cs.outline,
-                                    ),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("heading_level_$lvl"),
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        if (showHeadingLevelRow) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (1..4).forEach { lvl ->
+                                    val selected = state.headingLevel == lvl
+                                    Surface(
+                                        onClick = { state.headingLevel = lvl },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) cs.primaryContainer else cs.surfaceVariant,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) cs.primary.copy(alpha = 0.4f) else cs.outline,
+                                        ),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("heading_level_$lvl"),
                                     ) {
-                                        Text(
-                                            text = "H$lvl",
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            ),
-                                            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        ) {
+                                            Text(
+                                                text = "H$lvl",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                ),
+                                                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }

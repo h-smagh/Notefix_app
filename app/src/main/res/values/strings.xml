@@ -351,4 +351,14 @@
 
     <string name="view_fixed_jump_label">View fixed</string>
     <string name="view_fixed_jump_cd">Scroll to fixed note output</string>
+
+    <string name="cd_block_actions">Block actions</string>
+    <string name="editor_action_edit">Edit</string>
+    <string name="editor_action_insert_below">Insert below</string>
+    <string name="editor_action_filter">Filter blocks</string>
+    <string name="editor_filter_title">Filter by block type</string>
+    <string name="editor_filter_all_blocks">All blocks</string>
+    <string name="editor_filter_showing">Showing %1$s (%2$d)</string>
+    <string name="editor_action_show_all">Show all</string>
+    <string name="editor_rule_label">Rule</string>
 </resources>
