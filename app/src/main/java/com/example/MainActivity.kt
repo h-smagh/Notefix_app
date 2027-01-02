@@ -704,6 +704,7 @@ private fun NoteFixApp(
                                         }
                                     },
                                     onShowMessage = showMessage,
+                                    bottomDockVisible = !useRail && !hideBottomDockForIme,
                                 )
                             }
 

@@ -150,6 +150,7 @@ fun ConverterScreen(
     onSaveToNotes: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
+    bottomDockVisible: Boolean = true,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -180,6 +181,7 @@ fun ConverterScreen(
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
     var inputTopInRoot by remember { mutableFloatStateOf(0f) }
     var outputTopInRoot by remember { mutableFloatStateOf(0f) }
+    var cursorBoundsProvider by remember { mutableStateOf<(() -> Pair<Float, Float>?)?>(null) }
 
     var editedInSession by remember { mutableStateOf(false) }
     var showJumpToFixed by remember { mutableStateOf(false) }
@@ -192,6 +194,7 @@ fun ConverterScreen(
     val latestHasContent by rememberUpdatedState(state.hasContent)
     val latestIsWide by rememberUpdatedState(isWideLayout)
     val latestIsLandscape by rememberUpdatedState(isLandscape)
+    val latestBottomDockVisible by rememberUpdatedState(bottomDockVisible)
     val latestOutputTop by rememberUpdatedState(outputTopInRoot)
     val latestInputTop by rememberUpdatedState(inputTopInRoot)
     val latestViewportTop by rememberUpdatedState(viewportTopInRoot)
@@ -204,6 +207,20 @@ fun ConverterScreen(
             viewportHeightPx > 0f &&
                 outputTopInRoot > 0f &&
                 (outputTopInRoot - viewportTopInRoot) < viewportHeightPx * 0.65f
+        }
+    }
+
+    fun currentBottomClearancePx(): Float {
+        val jumpPillVisible = !latestIsWide && latestHasContent && latestShowJumpToFixed && !isOutputHeaderVisible
+        return with(density) {
+            when {
+                jumpPillVisible && latestImeVisible -> 76.dp
+                jumpPillVisible && latestBottomDockVisible -> 148.dp
+                jumpPillVisible -> 76.dp
+                latestBottomDockVisible -> 88.dp
+                latestIsLandscape && latestImeVisible -> 40.dp
+                else -> 32.dp
+            }.toPx()
         }
     }
 
@@ -224,18 +241,8 @@ fun ConverterScreen(
     suspend fun revealCursorInViewport(cursorTopInRoot: Float, cursorBottomInRoot: Float) {
         val maxScroll = outerScrollState.maxValue
         if (maxScroll == Int.MAX_VALUE || maxScroll <= 0 || latestViewportHeight <= 0f) return
-        val jumpPillVisible = !latestIsWide && latestHasContent && latestShowJumpToFixed && !isOutputHeaderVisible
-        val bottomClearancePx = with(density) {
-            when {
-                jumpPillVisible && latestImeVisible -> 76.dp
-                jumpPillVisible -> 148.dp
-                !latestIsWide && !latestImeVisible -> 88.dp
-                latestIsLandscape && latestImeVisible -> 40.dp
-                else -> 32.dp
-            }.toPx()
-        }
         val safeTop = latestViewportTop + with(density) { 12.dp.toPx() }
-        val safeBottom = latestViewportTop + latestViewportHeight - bottomClearancePx
+        val safeBottom = latestViewportTop + latestViewportHeight - currentBottomClearancePx()
         if (safeBottom <= safeTop) return
 
         val outerDelta = when {
@@ -250,6 +257,27 @@ fun ConverterScreen(
             if (abs(targetScroll - outerScrollState.value) > 4) {
                 outerScrollState.animateScrollTo(targetScroll, animationSpec = tween(140))
             }
+        }
+    }
+
+    suspend fun scrollToTopKeepingCursorVisible() {
+        withFrameNanos { }
+        val maxScroll = outerScrollState.maxValue
+        if (maxScroll == Int.MAX_VALUE) return
+        val bounds = cursorBoundsProvider?.invoke()
+        val targetScroll = if (bounds != null && latestViewportHeight > 0f) {
+            val safeBottom = latestViewportTop + latestViewportHeight - currentBottomClearancePx()
+            val cursorBottomIfAtTop = bounds.second + outerScrollState.value
+            if (cursorBottomIfAtTop > safeBottom) {
+                (cursorBottomIfAtTop - safeBottom).roundToInt().coerceIn(0, maxScroll)
+            } else {
+                0
+            }
+        } else {
+            0
+        }
+        if (abs(targetScroll - outerScrollState.value) > 4) {
+            outerScrollState.animateScrollTo(targetScroll, animationSpec = tween(240))
         }
     }
 
@@ -315,16 +343,14 @@ fun ConverterScreen(
         }
     }
 
-    // Keep outer scroll at top in portrait; pin panes higher in landscape when gaining focus
+    // Keep outer scroll at top in portrait (without hiding the active cursor); pin panes higher in landscape
     LaunchedEffect(isInputFocused) {
         if (!prevInputFocused && isInputFocused) {
             delay(100)
             if (latestIsLandscape) {
                 scrollToRootY(latestInputTop)
             } else {
-                if (outerScrollState.value > 0) {
-                    outerScrollState.animateScrollTo(0, animationSpec = tween(240))
-                }
+                scrollToTopKeepingCursorVisible()
             }
         }
         prevInputFocused = isInputFocused
@@ -339,9 +365,7 @@ fun ConverterScreen(
             if (latestIsLandscape) {
                 scrollToRootY(latestInputTop)
             } else {
-                if (outerScrollState.value > 0) {
-                    outerScrollState.animateScrollTo(0, animationSpec = tween(240))
-                }
+                scrollToTopKeepingCursorVisible()
             }
         } else if (wasVisible && !isImeVisible) {
             val hadEdits = editedInSession
@@ -391,7 +415,7 @@ fun ConverterScreen(
                     scrollState = outerScrollState,
                     thumbColor = scrollbarTint,
                     topPadding = 10.dp,
-                    bottomPadding = if (!isWideLayout && !isImeVisible) 90.dp else 12.dp,
+                    bottomPadding = if (bottomDockVisible) 90.dp else 12.dp,
                     endPadding = 4.dp,
                 )
                 .verticalScroll(outerScrollState)
@@ -399,7 +423,7 @@ fun ConverterScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 16.dp,
-                    bottom = if (!isWideLayout && isImeVisible) 24.dp else 84.dp,
+                    bottom = if (bottomDockVisible) 84.dp else 24.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -434,9 +458,26 @@ fun ConverterScreen(
                     isWideLayout = isWide
                 }
             }
-            val emptyBodyHeight = if (isWide) 256.dp else 212.dp
-            val paneMinHeight = if (isWide) 360.dp else 236.dp
-            val paneMaxHeight = if (isWide) 560.dp else 380.dp
+            val isShortLandscape = isLandscape && configuration.screenHeightDp < 600
+            val viewportHeightDp = with(density) { viewportHeightPx.toDp() }
+            val emptyBodyHeight = when {
+                isShortLandscape -> 160.dp
+                isWide -> 256.dp
+                else -> 212.dp
+            }
+            val paneMinHeight = when {
+                isShortLandscape -> 140.dp
+                isWide -> 360.dp
+                else -> 236.dp
+            }
+            val paneMaxHeight = when {
+                isShortLandscape && isImeVisible && viewportHeightPx > 0f ->
+                    (viewportHeightDp - 82.dp).coerceIn(140.dp, 240.dp)
+                isShortLandscape && isImeVisible -> 180.dp
+                isShortLandscape -> 260.dp
+                isWide -> 560.dp
+                else -> 380.dp
+            }
 
             val inputPane: @Composable (Modifier) -> Unit = { paneMod ->
                 InputEditorPane(
@@ -480,10 +521,12 @@ fun ConverterScreen(
                         showJumpToFixed = false
                         editedInSession = false
                         onClearInput()
-                        clearResetNonce++
                     },
                     onRevealCursorInViewport = { topInRoot, bottomInRoot ->
                         revealCursorInViewport(topInRoot, bottomInRoot)
+                    },
+                    onRegisterCursorBoundsProvider = { provider ->
+                        cursorBoundsProvider = provider
                     },
                     modifier = paneMod.onGloballyPositioned { coords ->
                         inputTopInRoot = coords.positionInRoot().y
@@ -571,7 +614,7 @@ fun ConverterScreen(
             exit = fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isImeVisible) 14.dp else 86.dp),
+                .padding(bottom = if (bottomDockVisible) 86.dp else 14.dp),
         ) {
             Surface(
                 onClick = {
@@ -632,6 +675,7 @@ private fun InputEditorPane(
     onPaste: () -> Unit,
     onClear: () -> Unit,
     onRevealCursorInViewport: suspend (cursorTopInRoot: Float, cursorBottomInRoot: Float) -> Unit,
+    onRegisterCursorBoundsProvider: ((() -> Pair<Float, Float>?)?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -659,6 +703,28 @@ private fun InputEditorPane(
     var editorBoxHeightPx by remember { mutableFloatStateOf(0f) }
     var cursorRevealNonce by remember { mutableIntStateOf(0) }
     val latestOnRevealCursor by rememberUpdatedState(onRevealCursorInViewport)
+    val latestTextFieldValue by rememberUpdatedState(textFieldValue)
+    val latestTextLayout by rememberUpdatedState(textLayoutResult)
+    val latestEditorBoxTop by rememberUpdatedState(editorBoxTopInRoot)
+    val latestEditorBoxHeight by rememberUpdatedState(editorBoxHeightPx)
+
+    val latestOnRegisterBounds by rememberUpdatedState(onRegisterCursorBoundsProvider)
+
+    DisposableEffect(scrollState) {
+        latestOnRegisterBounds {
+            val layout = latestTextLayout ?: return@latestOnRegisterBounds null
+            if (latestEditorBoxHeight <= 0f) return@latestOnRegisterBounds null
+            val safeOffset = latestTextFieldValue.selection.end
+                .coerceIn(0, layout.layoutInput.text.length)
+            val rect = layout.getCursorRect(safeOffset)
+            val topInRoot = latestEditorBoxTop + textTopPaddingPx + rect.top - scrollState.value
+            val bottomInRoot = latestEditorBoxTop + textTopPaddingPx + rect.bottom - scrollState.value
+            topInRoot to bottomInRoot
+        }
+        onDispose {
+            latestOnRegisterBounds(null)
+        }
+    }
 
     // Keep internal TextFieldValue synced on external replacements (Paste button, Clear, Send to Home)
     LaunchedEffect(rawInput) {
@@ -884,7 +950,11 @@ private fun InputEditorPane(
                         val textChanged = newValue.text != previous.text
                         val selectionChanged = newValue.selection != previous.selection
                         val isBulkPaste = (newValue.text.length - previous.text.length) >= 20
-                        textFieldValue = newValue
+                        textFieldValue = if (isBulkPaste) {
+                            newValue.copy(selection = TextRange(0))
+                        } else {
+                            newValue
+                        }
                         if (textChanged) {
                             onChangeInput(newValue.text)
                         }
@@ -920,7 +990,7 @@ private fun InputEditorPane(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.TopStart,
                         ) {
-                            if (rawInput.isEmpty() && isFocused) {
+                            if (textFieldValue.text.isEmpty() && isFocused) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1545,13 +1615,16 @@ private fun Modifier.verticalPillScrollbar(
     LaunchedEffect(isScrolling, scrollState.value, canScroll) {
         val valueChanged = scrollState.value != lastValue
         lastValue = scrollState.value
-        if (canScroll && (isScrolling || valueChanged)) {
+        if (!canScroll) {
+            visible = false
+        } else if (isScrolling || valueChanged) {
             visible = true
             if (!isScrolling) {
                 delay(650)
                 visible = false
             }
-        } else if (!canScroll) {
+        } else if (visible) {
+            delay(650)
             visible = false
         }
     }
