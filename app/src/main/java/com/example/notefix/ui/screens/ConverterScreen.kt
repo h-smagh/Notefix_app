@@ -111,8 +111,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -187,6 +190,9 @@ fun ConverterScreen(
     val latestOutputTop by rememberUpdatedState(outputTopInRoot)
     val latestInputTop by rememberUpdatedState(inputTopInRoot)
     val latestViewportTop by rememberUpdatedState(viewportTopInRoot)
+    val latestViewportHeight by rememberUpdatedState(viewportHeightPx)
+    val latestImeVisible by rememberUpdatedState(isImeVisible)
+    val latestShowJumpToFixed by rememberUpdatedState(showJumpToFixed)
 
     val isOutputHeaderVisible by remember {
         derivedStateOf {
@@ -199,12 +205,45 @@ fun ConverterScreen(
     suspend fun scrollToRootY(targetTopInRoot: Float) {
         withFrameNanos { }
         if (latestViewportTop <= 0f && targetTopInRoot <= 0f) return
+        val maxScroll = outerScrollState.maxValue
+        if (maxScroll == Int.MAX_VALUE) return
         val desiredDelta = targetTopInRoot - latestViewportTop - anchorMarginPx
         val targetScroll = (outerScrollState.value + desiredDelta)
             .roundToInt()
-            .coerceIn(0, outerScrollState.maxValue)
+            .coerceIn(0, maxScroll)
         if (abs(targetScroll - outerScrollState.value) > 4) {
             outerScrollState.animateScrollTo(targetScroll, animationSpec = tween(260))
+        }
+    }
+
+    suspend fun revealCursorInViewport(cursorTopInRoot: Float, cursorBottomInRoot: Float) {
+        val maxScroll = outerScrollState.maxValue
+        if (maxScroll == Int.MAX_VALUE || maxScroll <= 0 || latestViewportHeight <= 0f) return
+        val jumpPillVisible = !latestIsWide && latestHasContent && latestShowJumpToFixed && !isOutputHeaderVisible
+        val bottomClearancePx = with(density) {
+            when {
+                jumpPillVisible && latestImeVisible -> 76.dp
+                jumpPillVisible -> 148.dp
+                !latestIsWide && !latestImeVisible -> 88.dp
+                else -> 32.dp
+            }.toPx()
+        }
+        val safeTop = latestViewportTop + with(density) { 12.dp.toPx() }
+        val safeBottom = latestViewportTop + latestViewportHeight - bottomClearancePx
+        if (safeBottom <= safeTop) return
+
+        val outerDelta = when {
+            cursorBottomInRoot > safeBottom -> cursorBottomInRoot - safeBottom
+            cursorTopInRoot < safeTop -> cursorTopInRoot - safeTop
+            else -> 0f
+        }
+        if (abs(outerDelta) > 4f) {
+            val targetScroll = (outerScrollState.value + outerDelta)
+                .roundToInt()
+                .coerceIn(0, maxScroll)
+            if (abs(targetScroll - outerScrollState.value) > 4) {
+                outerScrollState.animateScrollTo(targetScroll, animationSpec = tween(140))
+            }
         }
     }
 
@@ -436,6 +475,9 @@ fun ConverterScreen(
                         onClearInput()
                         clearResetNonce++
                     },
+                    onRevealCursorInViewport = { topInRoot, bottomInRoot ->
+                        revealCursorInViewport(topInRoot, bottomInRoot)
+                    },
                     modifier = paneMod.onGloballyPositioned { coords ->
                         inputTopInRoot = coords.positionInRoot().y
                     },
@@ -581,14 +623,83 @@ private fun InputEditorPane(
     onBulkPaste: () -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
+    onRevealCursorInViewport: suspend (cursorTopInRoot: Float, cursorBottomInRoot: Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val colors = LocalNoteFixColors.current
+    val density = LocalDensity.current
     val shape = RoundedCornerShape(16.dp)
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     val showEmptyPrompt = rawInput.isEmpty() && !isFocused
+
+    val textTopPaddingPx = with(density) { 14.dp.toPx() }
+    val innerTopMarginPx = with(density) { 12.dp.toPx() }
+    val innerBottomMarginPx = with(density) { 28.dp.toPx() }
+
+    var textFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = rawInput,
+                selection = TextRange(rawInput.length),
+            )
+        )
+    }
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var editorBoxTopInRoot by remember { mutableFloatStateOf(0f) }
+    var editorBoxHeightPx by remember { mutableFloatStateOf(0f) }
+    var cursorRevealNonce by remember { mutableIntStateOf(0) }
+    val latestOnRevealCursor by rememberUpdatedState(onRevealCursorInViewport)
+
+    // Keep internal TextFieldValue synced on external replacements (Paste button, Clear, Send to Home)
+    LaunchedEffect(rawInput) {
+        if (textFieldValue.text != rawInput) {
+            textFieldValue = TextFieldValue(
+                text = rawInput,
+                selection = TextRange(0),
+            )
+        }
+    }
+
+    // Explicitly reveal the caret inside both the inner editor box and outer page on key presses / cursor moves
+    LaunchedEffect(cursorRevealNonce) {
+        if (cursorRevealNonce == 0) return@LaunchedEffect
+        withFrameNanos { }
+        var layout = textLayoutResult
+        if (layout == null || layout.layoutInput.text.text != textFieldValue.text) {
+            withFrameNanos { }
+            layout = textLayoutResult
+        }
+        val activeLayout = layout ?: return@LaunchedEffect
+        if (editorBoxHeightPx <= 0f) return@LaunchedEffect
+
+        val safeOffset = textFieldValue.selection.end.coerceIn(0, activeLayout.layoutInput.text.length)
+        val cursorRect = activeLayout.getCursorRect(safeOffset)
+        val contentCursorTop = textTopPaddingPx + cursorRect.top
+        val contentCursorBottom = textTopPaddingPx + cursorRect.bottom
+
+        val innerMax = scrollState.maxValue
+        val curInner = scrollState.value
+        val targetInner = if (innerMax in 1 until Int.MAX_VALUE) {
+            when {
+                contentCursorTop - innerTopMarginPx < curInner ->
+                    (contentCursorTop - innerTopMarginPx).roundToInt().coerceIn(0, innerMax)
+                contentCursorBottom + innerBottomMarginPx > curInner + editorBoxHeightPx ->
+                    (contentCursorBottom + innerBottomMarginPx - editorBoxHeightPx).roundToInt().coerceIn(0, innerMax)
+                else -> curInner
+            }
+        } else {
+            curInner
+        }
+        if (abs(targetInner - curInner) > 2) {
+            scrollState.scrollTo(targetInner)
+        }
+
+        val cursorTopInRoot = editorBoxTopInRoot + contentCursorTop - targetInner
+        val cursorBottomInRoot = editorBoxTopInRoot + contentCursorBottom - targetInner
+        latestOnRevealCursor(cursorTopInRoot, cursorBottomInRoot)
+    }
 
     val isDarkMode = cs.background.luminance() < 0.5f
     val shineColor = if (isDarkMode) Color.White else Color.Black
@@ -738,6 +849,10 @@ private fun InputEditorPane(
                             Modifier.heightIn(min = minBodyHeight, max = maxBodyHeight)
                         }
                     )
+                    .onGloballyPositioned { coords ->
+                        editorBoxTopInRoot = coords.positionInRoot().y
+                        editorBoxHeightPx = coords.size.height.toFloat()
+                    }
                     .verticalPillScrollbar(
                         scrollState = scrollState,
                         thumbColor = innerScrollbarTint,
@@ -754,13 +869,24 @@ private fun InputEditorPane(
                 contentAlignment = Alignment.TopStart,
             ) {
                 BasicTextField(
-                    value = rawInput,
+                    value = textFieldValue,
                     onValueChange = { newValue ->
-                        val isBulkPaste = (newValue.length - rawInput.length) >= 20
-                        onChangeInput(newValue)
+                        val previous = textFieldValue
+                        val textChanged = newValue.text != previous.text
+                        val selectionChanged = newValue.selection != previous.selection
+                        val isBulkPaste = (newValue.text.length - previous.text.length) >= 20
+                        textFieldValue = newValue
+                        if (textChanged) {
+                            onChangeInput(newValue.text)
+                        }
                         if (isBulkPaste) {
                             onBulkPaste()
+                        } else if ((textChanged || selectionChanged) && isFocused) {
+                            cursorRevealNonce++
                         }
+                    },
+                    onTextLayout = { layout ->
+                        textLayoutResult = layout
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -779,7 +905,7 @@ private fun InputEditorPane(
                         lineHeight = 20.sp,
                         color = colors.textBody,
                     ),
-                    cursorBrush = SolidColor(if (rawInput.isEmpty() && isFocused) Color.Transparent else cs.primary),
+                    cursorBrush = SolidColor(if (textFieldValue.text.isEmpty() && isFocused) Color.Transparent else cs.primary),
                     decorationBox = { innerTextField ->
                         Box(
                             modifier = Modifier.fillMaxWidth(),
