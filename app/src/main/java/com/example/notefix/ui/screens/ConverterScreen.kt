@@ -479,6 +479,12 @@ fun ConverterScreen(
                 else -> 380.dp
             }
 
+            val innerBottomPadding = when {
+                isShortLandscape -> 56.dp
+                isLandscape -> 76.dp
+                else -> 28.dp
+            }
+
             val inputPane: @Composable (Modifier) -> Unit = { paneMod ->
                 InputEditorPane(
                     rawInput = state.rawInput,
@@ -487,8 +493,8 @@ fun ConverterScreen(
                     emptyBodyHeight = emptyBodyHeight,
                     minBodyHeight = paneMinHeight,
                     maxBodyHeight = paneMaxHeight,
+                    innerBottomPadding = innerBottomPadding,
                     scrollState = inputScrollState,
-                    isLandscape = isLandscape,
                     shineProgress = { shineProgress.value },
                     onFocusChanged = { focused -> isInputFocused = focused },
                     onChangeInput = { newValue ->
@@ -666,8 +672,8 @@ private fun InputEditorPane(
     emptyBodyHeight: Dp,
     minBodyHeight: Dp,
     maxBodyHeight: Dp,
+    innerBottomPadding: Dp,
     scrollState: ScrollState,
-    isLandscape: Boolean,
     shineProgress: () -> Float,
     onFocusChanged: (Boolean) -> Unit,
     onChangeInput: (String) -> Unit,
@@ -688,7 +694,7 @@ private fun InputEditorPane(
 
     val textTopPaddingPx = with(density) { 14.dp.toPx() }
     val innerTopMarginPx = with(density) { 12.dp.toPx() }
-    val innerBottomMarginPx = with(density) { (if (isLandscape) 76.dp else 28.dp).toPx() }
+    val innerBottomMarginPx = with(density) { innerBottomPadding.toPx() }
 
     var textFieldValue by remember {
         mutableStateOf(
@@ -731,7 +737,7 @@ private fun InputEditorPane(
         if (textFieldValue.text != rawInput) {
             textFieldValue = TextFieldValue(
                 text = rawInput,
-                selection = TextRange(0),
+                selection = TextRange(rawInput.length),
             )
         }
     }
@@ -950,11 +956,7 @@ private fun InputEditorPane(
                         val textChanged = newValue.text != previous.text
                         val selectionChanged = newValue.selection != previous.selection
                         val isBulkPaste = (newValue.text.length - previous.text.length) >= 20
-                        textFieldValue = if (isBulkPaste) {
-                            newValue.copy(selection = TextRange(0))
-                        } else {
-                            newValue
-                        }
+                        textFieldValue = newValue
                         if (textChanged) {
                             onChangeInput(newValue.text)
                         }
@@ -971,7 +973,7 @@ private fun InputEditorPane(
                         .fillMaxWidth()
                         .heightIn(min = currentInputMinHeight)
                         .verticalScroll(scrollState)
-                        .padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
+                        .padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = innerBottomPadding)
                         .focusRequester(focusRequester)
                         .onFocusChanged { focusState ->
                             isFocused = focusState.isFocused
