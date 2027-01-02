@@ -480,8 +480,8 @@ fun ConverterScreen(
             }
 
             val innerBottomPadding = when {
-                isShortLandscape -> 56.dp
-                isLandscape -> 76.dp
+                isShortLandscape -> 104.dp
+                isLandscape -> 160.dp
                 else -> 28.dp
             }
 
@@ -759,7 +759,7 @@ private fun InputEditorPane(
         val contentCursorTop = textTopPaddingPx + cursorRect.top
         val contentCursorBottom = textTopPaddingPx + cursorRect.bottom
 
-        val effectiveBottomMarginPx = innerBottomMarginPx.coerceAtMost(editorBoxHeightPx * 0.45f)
+        val effectiveBottomMarginPx = innerBottomMarginPx.coerceAtMost(editorBoxHeightPx * 0.55f)
         val innerMax = scrollState.maxValue
         val curInner = scrollState.value
         val targetInner = if (innerMax in 1 until Int.MAX_VALUE) {
