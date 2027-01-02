@@ -245,10 +245,18 @@ fun ConverterScreen(
         val safeBottom = latestViewportTop + latestViewportHeight - currentBottomClearancePx()
         if (safeBottom <= safeTop) return
 
-        val outerDelta = when {
-            cursorBottomInRoot > safeBottom -> cursorBottomInRoot - safeBottom
-            cursorTopInRoot < safeTop -> cursorTopInRoot - safeTop
-            else -> 0f
+        val outerDelta = if (latestIsLandscape) {
+            val lineHeightPx = (cursorBottomInRoot - cursorTopInRoot)
+                .coerceAtLeast(with(density) { 20.sp.toPx() })
+            val desiredCursorTop = (latestViewportTop + with(density) { 6.dp.toPx() } + (2f * lineHeightPx))
+                .coerceAtMost((safeBottom - lineHeightPx).coerceAtLeast(latestViewportTop))
+            cursorTopInRoot - desiredCursorTop
+        } else {
+            when {
+                cursorBottomInRoot > safeBottom -> cursorBottomInRoot - safeBottom
+                cursorTopInRoot < safeTop -> cursorTopInRoot - safeTop
+                else -> 0f
+            }
         }
         if (abs(outerDelta) > 4f) {
             val targetScroll = (outerScrollState.value + outerDelta)
@@ -480,8 +488,8 @@ fun ConverterScreen(
             }
 
             val innerBottomPadding = when {
-                isShortLandscape -> 104.dp
-                isLandscape -> 160.dp
+                isShortLandscape -> 56.dp
+                isLandscape -> 76.dp
                 else -> 28.dp
             }
 
@@ -759,7 +767,7 @@ private fun InputEditorPane(
         val contentCursorTop = textTopPaddingPx + cursorRect.top
         val contentCursorBottom = textTopPaddingPx + cursorRect.bottom
 
-        val effectiveBottomMarginPx = innerBottomMarginPx.coerceAtMost(editorBoxHeightPx * 0.55f)
+        val effectiveBottomMarginPx = innerBottomMarginPx.coerceAtMost(editorBoxHeightPx * 0.45f)
         val innerMax = scrollState.maxValue
         val curInner = scrollState.value
         val targetInner = if (innerMax in 1 until Int.MAX_VALUE) {
