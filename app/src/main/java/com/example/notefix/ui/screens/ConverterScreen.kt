@@ -248,7 +248,7 @@ fun ConverterScreen(
         val outerDelta = if (latestIsLandscape) {
             val lineHeightPx = (cursorBottomInRoot - cursorTopInRoot)
                 .coerceAtLeast(with(density) { 20.sp.toPx() })
-            val desiredCursorTop = (latestViewportTop + with(density) { 6.dp.toPx() } + (2f * lineHeightPx))
+            val desiredCursorTop = (latestViewportTop + with(density) { 6.dp.toPx() } + (5f * lineHeightPx))
                 .coerceAtMost((safeBottom - lineHeightPx).coerceAtLeast(latestViewportTop))
             cursorTopInRoot - desiredCursorTop
         } else {
