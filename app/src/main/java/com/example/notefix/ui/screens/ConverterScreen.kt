@@ -187,6 +187,7 @@ fun ConverterScreen(
     var showJumpToFixed by remember { mutableStateOf(false) }
     var pasteResetNonce by remember { mutableIntStateOf(0) }
     var clearResetNonce by remember { mutableIntStateOf(0) }
+    var anchorNonce by remember { mutableIntStateOf(0) }
     var prevHasContent by remember { mutableStateOf(state.hasContent) }
     var prevImeVisible by remember { mutableStateOf(isImeVisible) }
     var prevInputFocused by remember { mutableStateOf(false) }
@@ -248,7 +249,7 @@ fun ConverterScreen(
         val outerDelta = if (latestIsLandscape) {
             val lineHeightPx = (cursorBottomInRoot - cursorTopInRoot)
                 .coerceAtLeast(with(density) { 20.sp.toPx() })
-            val desiredCursorTop = (latestViewportTop + with(density) { 6.dp.toPx() } + (5f * lineHeightPx))
+            val desiredCursorTop = (latestViewportTop + with(density) { 6.dp.toPx() } + (4f * lineHeightPx))
                 .coerceAtMost((safeBottom - lineHeightPx).coerceAtLeast(latestViewportTop))
             cursorTopInRoot - desiredCursorTop
         } else {
@@ -351,15 +352,21 @@ fun ConverterScreen(
         }
     }
 
-    // Keep outer scroll at top in portrait (without hiding the active cursor); pin panes higher in landscape
+    // Coalesce focus-gain and IME-open into a single smooth scroll once adjustResize settles
+    LaunchedEffect(anchorNonce) {
+        if (anchorNonce == 0) return@LaunchedEffect
+        delay(if (latestImeVisible) 180 else 220)
+        withFrameNanos { }
+        if (latestIsLandscape) {
+            scrollToRootY(latestInputTop)
+        } else {
+            scrollToTopKeepingCursorVisible()
+        }
+    }
+
     LaunchedEffect(isInputFocused) {
         if (!prevInputFocused && isInputFocused) {
-            delay(100)
-            if (latestIsLandscape) {
-                scrollToRootY(latestInputTop)
-            } else {
-                scrollToTopKeepingCursorVisible()
-            }
+            anchorNonce++
         }
         prevInputFocused = isInputFocused
     }
@@ -369,12 +376,7 @@ fun ConverterScreen(
         val wasVisible = prevImeVisible
         prevImeVisible = isImeVisible
         if (!wasVisible && isImeVisible && isInputFocused) {
-            delay(120)
-            if (latestIsLandscape) {
-                scrollToRootY(latestInputTop)
-            } else {
-                scrollToTopKeepingCursorVisible()
-            }
+            anchorNonce++
         } else if (wasVisible && !isImeVisible) {
             val hadEdits = editedInSession
             editedInSession = false
@@ -926,7 +928,7 @@ private fun InputEditorPane(
             HorizontalDivider(color = cs.outline, thickness = 1.dp)
 
             // Editor canvas with centered reference-style empty prompt and blinking cursor
-            val currentInputMinHeight = if (!hasContent && !isFocused) emptyBodyHeight else minBodyHeight
+            val currentInputMinHeight = if (!hasContent) emptyBodyHeight else minBodyHeight
             val innerScrollbarTint = cs.onSurface.copy(alpha = 0.30f)
             Box(
                 modifier = Modifier
@@ -934,6 +936,8 @@ private fun InputEditorPane(
                     .then(
                         if (!hasContent && !isFocused) {
                             Modifier.height(emptyBodyHeight)
+                        } else if (!hasContent) {
+                            Modifier.heightIn(min = emptyBodyHeight.coerceAtMost(maxBodyHeight), max = maxBodyHeight)
                         } else {
                             Modifier.heightIn(min = minBodyHeight, max = maxBodyHeight)
                         }
