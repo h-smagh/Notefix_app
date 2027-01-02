@@ -348,4 +348,7 @@
     <string name="loading_state_raw">LOADING</string>
     <string name="loading_state_clean">READY</string>
     <string name="loading_counter">%1$d / %2$d</string>
+
+    <string name="view_fixed_jump_label">View fixed</string>
+    <string name="view_fixed_jump_cd">Scroll to fixed note output</string>
 </resources>

@@ -61,6 +61,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,11 +76,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.notefix.data.ClipboardHelper
@@ -544,6 +548,25 @@ private fun NoteFixApp(
         modifier = Modifier.fillMaxSize(),
     ) {
         val useRail = maxWidth >= 760.dp && state.verticalDockOnWide
+        val isCompact = maxWidth < 760.dp
+        val view = LocalView.current
+        var isImeVisible by remember {
+            mutableStateOf(
+                ViewCompat.getRootWindowInsets(view)
+                    ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            )
+        }
+        DisposableEffect(view) {
+            val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                isImeVisible = ViewCompat.getRootWindowInsets(view)
+                    ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            }
+            view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+            onDispose {
+                view.viewTreeObserver.removeOnGlobalLayoutListener(listener)
+            }
+        }
+        val hideBottomDockForIme = isCompact && isImeVisible
         val hazeState = remember { HazeState() }
         val dockDestinations = NavItems.map { item ->
             DockDestination(
@@ -579,13 +602,13 @@ private fun NoteFixApp(
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier.padding(
-                            bottom = if (!useRail && state.currentTab == AppTab.SETTINGS) 78.dp else 0.dp
+                            bottom = if (!useRail && !hideBottomDockForIme && state.currentTab == AppTab.SETTINGS) 78.dp else 0.dp
                         ),
                     )
                 },
                 floatingActionButton = {
                     AnimatedVisibility(
-                        visible = state.currentTab != AppTab.SETTINGS,
+                        visible = state.currentTab != AppTab.SETTINGS && !hideBottomDockForIme,
                         enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
                         exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
                         modifier = Modifier.padding(bottom = if (useRail) 0.dp else 78.dp),
@@ -756,14 +779,20 @@ private fun NoteFixApp(
                     .padding(start = 16.dp),
             )
         } else {
-            FloatingDock(
-                destinations = dockDestinations,
-                hazeState = hazeState,
-                orientation = DockOrientation.Horizontal,
+            AnimatedVisibility(
+                visible = !hideBottomDockForIme,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(140)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
+            ) {
+                FloatingDock(
+                    destinations = dockDestinations,
+                    hazeState = hazeState,
+                    orientation = DockOrientation.Horizontal,
+                )
+            }
         }
     }
 }

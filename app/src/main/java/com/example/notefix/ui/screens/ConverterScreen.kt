@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Code
@@ -70,24 +71,39 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -99,6 +115,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -112,6 +129,9 @@ import com.example.notefix.ui.components.shineBorder
 import com.example.notefix.ui.theme.JetBrainsMonoFamily
 import com.example.notefix.ui.theme.LocalNoteFixColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun ConverterScreen(
@@ -132,24 +152,166 @@ fun ConverterScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val view = LocalView.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
     val shineProgress = rememberShineBorderProgress()
     var plainCopied by remember { mutableStateOf(false) }
+
+    val outerScrollState = rememberScrollState()
+    val inputScrollState = rememberScrollState()
+    val anchorMarginPx = with(density) { 10.dp.toPx() }
+
+    var isImeVisible by remember {
+        mutableStateOf(
+            ViewCompat.getRootWindowInsets(view)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        )
+    }
+    var isInputFocused by remember { mutableStateOf(false) }
+    var isWideLayout by remember { mutableStateOf(false) }
+    var viewportTopInRoot by remember { mutableFloatStateOf(0f) }
+    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+    var inputTopInRoot by remember { mutableFloatStateOf(0f) }
+    var outputTopInRoot by remember { mutableFloatStateOf(0f) }
+
+    var editedInSession by remember { mutableStateOf(false) }
+    var showJumpToFixed by remember { mutableStateOf(false) }
+    var pasteResetNonce by remember { mutableIntStateOf(0) }
+    var clearResetNonce by remember { mutableIntStateOf(0) }
+    var prevHasContent by remember { mutableStateOf(state.hasContent) }
+    var prevImeVisible by remember { mutableStateOf(isImeVisible) }
+    var prevInputFocused by remember { mutableStateOf(false) }
+
+    val latestHasContent by rememberUpdatedState(state.hasContent)
+    val latestIsWide by rememberUpdatedState(isWideLayout)
+    val latestOutputTop by rememberUpdatedState(outputTopInRoot)
+    val latestInputTop by rememberUpdatedState(inputTopInRoot)
+    val latestViewportTop by rememberUpdatedState(viewportTopInRoot)
+
+    val isOutputHeaderVisible by remember {
+        derivedStateOf {
+            viewportHeightPx > 0f &&
+                outputTopInRoot > 0f &&
+                (outputTopInRoot - viewportTopInRoot) < viewportHeightPx * 0.65f
+        }
+    }
+
+    suspend fun scrollToRootY(targetTopInRoot: Float) {
+        withFrameNanos { }
+        if (latestViewportTop <= 0f && targetTopInRoot <= 0f) return
+        val desiredDelta = targetTopInRoot - latestViewportTop - anchorMarginPx
+        val targetScroll = (outerScrollState.value + desiredDelta)
+            .roundToInt()
+            .coerceIn(0, outerScrollState.maxValue)
+        if (abs(targetScroll - outerScrollState.value) > 4) {
+            outerScrollState.animateScrollTo(targetScroll, animationSpec = tween(260))
+        }
+    }
 
     // Watch root window IME visibility directly so dismissing the keyboard clears input focus
     DisposableEffect(view, focusManager) {
         var wasImeVisible = ViewCompat.getRootWindowInsets(view)
             ?.isVisible(WindowInsetsCompat.Type.ime()) == true
         val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            val isImeVisible = ViewCompat.getRootWindowInsets(view)
+            val imeNow = ViewCompat.getRootWindowInsets(view)
                 ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-            if (wasImeVisible && !isImeVisible) {
+            isImeVisible = imeNow
+            if (wasImeVisible && !imeNow) {
                 focusManager.clearFocus()
             }
-            wasImeVisible = isImeVisible
+            wasImeVisible = imeNow
         }
         view.viewTreeObserver.addOnGlobalLayoutListener(listener)
         onDispose {
             view.viewTreeObserver.removeOnGlobalLayoutListener(listener)
+        }
+    }
+
+    // Reset outer & inner scroll when cleared (explicit button or backspaced empty)
+    LaunchedEffect(state.hasContent) {
+        if (prevHasContent && !state.hasContent) {
+            showJumpToFixed = false
+            editedInSession = false
+            clearResetNonce++
+        }
+        prevHasContent = state.hasContent
+    }
+
+    LaunchedEffect(clearResetNonce) {
+        if (clearResetNonce == 0) return@LaunchedEffect
+        withFrameNanos { }
+        if (inputScrollState.value != 0) inputScrollState.animateScrollTo(0, tween(200))
+        if (outerScrollState.value != 0) outerScrollState.animateScrollTo(0, tween(260))
+    }
+
+    // Reset inner input scroll to line 1 after a paste so the user reads from the start
+    LaunchedEffect(pasteResetNonce) {
+        if (pasteResetNonce == 0) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        if (inputScrollState.value != 0) {
+            inputScrollState.scrollTo(0)
+        }
+        if (latestIsWide) {
+            if (outerScrollState.value != 0) {
+                outerScrollState.animateScrollTo(0, animationSpec = tween(260))
+            }
+        } else {
+            // Allow hero subtitle collapse animation to settle slightly before aligning Input header
+            delay(80)
+            scrollToRootY(latestInputTop)
+        }
+    }
+
+    // Auto-dismiss the "View fixed" jump pill once the user scrolls Output into view
+    LaunchedEffect(isOutputHeaderVisible) {
+        if (isOutputHeaderVisible && showJumpToFixed) {
+            showJumpToFixed = false
+        }
+    }
+
+    // Keep Input header anchored when gaining focus
+    LaunchedEffect(isInputFocused) {
+        if (!prevInputFocused && isInputFocused) {
+            delay(100)
+            if (latestIsWide) {
+                if (outerScrollState.value > 0) {
+                    outerScrollState.animateScrollTo(0, animationSpec = tween(240))
+                }
+            } else {
+                scrollToRootY(latestInputTop)
+            }
+        }
+        prevInputFocused = isInputFocused
+    }
+
+    // Handle keyboard open / close transitions cleanly after adjustResize settles
+    LaunchedEffect(isImeVisible) {
+        val wasVisible = prevImeVisible
+        prevImeVisible = isImeVisible
+        if (!wasVisible && isImeVisible && isInputFocused) {
+            delay(120)
+            if (latestIsWide) {
+                if (outerScrollState.value > 0) {
+                    outerScrollState.animateScrollTo(0, animationSpec = tween(240))
+                }
+            } else {
+                scrollToRootY(latestInputTop)
+            }
+        } else if (wasVisible && !isImeVisible) {
+            val hadEdits = editedInSession
+            editedInSession = false
+            val wasStillOnInput = !isOutputHeaderVisible
+            delay(120)
+            withFrameNanos { }
+            if (!latestHasContent) {
+                if (outerScrollState.value != 0) {
+                    outerScrollState.animateScrollTo(0, animationSpec = tween(260))
+                }
+            } else if (!latestIsWide && hadEdits && wasStillOnInput) {
+                scrollToRootY(latestOutputTop)
+                showJumpToFixed = false
+            }
         }
     }
 
@@ -161,10 +323,15 @@ fun ConverterScreen(
     }
 
     val emptyClipboardMsg = stringResource(R.string.snackbar_nothing_to_paste)
+    val scrollbarTint = cs.onSurface.copy(alpha = 0.32f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                viewportTopInRoot = coords.positionInRoot().y
+                viewportHeightPx = coords.size.height.toFloat()
+            }
             .pointerInput(Unit) {
                 detectTapGestures {
                     focusManager.clearFocus()
@@ -175,8 +342,20 @@ fun ConverterScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 84.dp),
+                .verticalPillScrollbar(
+                    scrollState = outerScrollState,
+                    thumbColor = scrollbarTint,
+                    topPadding = 10.dp,
+                    bottomPadding = if (!isWideLayout && !isImeVisible) 90.dp else 12.dp,
+                    endPadding = 4.dp,
+                )
+                .verticalScroll(outerScrollState)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = if (!isWideLayout && isImeVisible) 24.dp else 84.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
         // Hero intro (collapses subtitle once content is pasted so working panes sit higher)
@@ -205,6 +384,11 @@ fun ConverterScreen(
         // Responsive workspace: stacked on Compact, 2-column side-by-side on Medium/Expanded
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isWide = maxWidth >= 760.dp
+            SideEffect {
+                if (isWideLayout != isWide) {
+                    isWideLayout = isWide
+                }
+            }
             val emptyBodyHeight = if (isWide) 256.dp else 212.dp
             val paneMinHeight = if (isWide) 360.dp else 236.dp
             val paneMaxHeight = if (isWide) 560.dp else 380.dp
@@ -217,18 +401,44 @@ fun ConverterScreen(
                     emptyBodyHeight = emptyBodyHeight,
                     minBodyHeight = paneMinHeight,
                     maxBodyHeight = paneMaxHeight,
+                    scrollState = inputScrollState,
                     shineProgress = { shineProgress.value },
-                    onChangeInput = onChangeInput,
+                    onFocusChanged = { focused -> isInputFocused = focused },
+                    onChangeInput = { newValue ->
+                        if (newValue != state.rawInput && isInputFocused) {
+                            editedInSession = true
+                        }
+                        onChangeInput(newValue)
+                    },
+                    onBulkPaste = {
+                        editedInSession = true
+                        pasteResetNonce++
+                        if (!isWide) {
+                            showJumpToFixed = true
+                        }
+                    },
                     onPaste = {
                         val pasted = ClipboardHelper.readPlainText(context)
                         if (!pasted.isNullOrEmpty()) {
+                            editedInSession = true
                             onChangeInput(pasted)
+                            pasteResetNonce++
+                            if (!isWide) {
+                                showJumpToFixed = true
+                            }
                         } else {
                             onShowMessage(emptyClipboardMsg)
                         }
                     },
-                    onClear = onClearInput,
-                    modifier = paneMod,
+                    onClear = {
+                        showJumpToFixed = false
+                        editedInSession = false
+                        onClearInput()
+                        clearResetNonce++
+                    },
+                    modifier = paneMod.onGloballyPositioned { coords ->
+                        inputTopInRoot = coords.positionInRoot().y
+                    },
                 )
             }
 
@@ -260,7 +470,9 @@ fun ConverterScreen(
                     onOpenEditor = onOpenEditor,
                     onOpenExportStudio = onOpenExportStudio,
                     onSaveToNotes = onSaveToNotes,
-                    modifier = paneMod,
+                    modifier = paneMod.onGloballyPositioned { coords ->
+                        outputTopInRoot = coords.positionInRoot().y
+                    },
                 )
             }
 
@@ -302,6 +514,55 @@ fun ConverterScreen(
                 .padding(vertical = 4.dp),
         )
         }
+
+        // Subtle monochrome jump pill after pasting on compact screens
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !isWideLayout && state.hasContent && showJumpToFixed && !isOutputHeaderVisible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (isImeVisible) 14.dp else 86.dp),
+        ) {
+            Surface(
+                onClick = {
+                    showJumpToFixed = false
+                    editedInSession = false
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    coroutineScope.launch {
+                        if (isImeVisible) {
+                            delay(120)
+                        }
+                        scrollToRootY(latestOutputTop)
+                    }
+                },
+                shape = CircleShape,
+                color = cs.primary,
+                contentColor = cs.onPrimary,
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.25f)),
+                modifier = Modifier.testTag("jump_to_fixed_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.view_fixed_jump_label),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowDownward,
+                        contentDescription = stringResource(R.string.view_fixed_jump_cd),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -310,11 +571,14 @@ private fun InputEditorPane(
     rawInput: String,
     lineCount: Int,
     hasContent: Boolean,
-    emptyBodyHeight: androidx.compose.ui.unit.Dp,
-    minBodyHeight: androidx.compose.ui.unit.Dp,
-    maxBodyHeight: androidx.compose.ui.unit.Dp,
+    emptyBodyHeight: Dp,
+    minBodyHeight: Dp,
+    maxBodyHeight: Dp,
+    scrollState: ScrollState,
     shineProgress: () -> Float,
+    onFocusChanged: (Boolean) -> Unit,
     onChangeInput: (String) -> Unit,
+    onBulkPaste: () -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -463,6 +727,7 @@ private fun InputEditorPane(
 
             // Editor canvas with centered reference-style empty prompt and blinking cursor
             val currentInputMinHeight = if (!hasContent && !isFocused) emptyBodyHeight else minBodyHeight
+            val innerScrollbarTint = cs.onSurface.copy(alpha = 0.30f)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -472,6 +737,13 @@ private fun InputEditorPane(
                         } else {
                             Modifier.heightIn(min = minBodyHeight, max = maxBodyHeight)
                         }
+                    )
+                    .verticalPillScrollbar(
+                        scrollState = scrollState,
+                        thumbColor = innerScrollbarTint,
+                        topPadding = 10.dp,
+                        bottomPadding = 10.dp,
+                        endPadding = 4.dp,
                     )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -483,14 +755,23 @@ private fun InputEditorPane(
             ) {
                 BasicTextField(
                     value = rawInput,
-                    onValueChange = onChangeInput,
+                    onValueChange = { newValue ->
+                        val isBulkPaste = (newValue.length - rawInput.length) >= 20
+                        onChangeInput(newValue)
+                        if (isBulkPaste) {
+                            onBulkPaste()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = currentInputMinHeight)
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp)
+                        .verticalScroll(scrollState)
+                        .padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
                         .focusRequester(focusRequester)
-                        .onFocusChanged { isFocused = it.isFocused }
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                            onFocusChanged(focusState.isFocused)
+                        }
                         .testTag("raw_note_input"),
                     textStyle = TextStyle(
                         fontFamily = JetBrainsMonoFamily,
@@ -1107,6 +1388,68 @@ private fun StatsBar(state: NoteFixUiState) {
                 text = modeHint,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textMuted.copy(alpha = 0.9f),
+            )
+        }
+    }
+}
+
+private fun Modifier.verticalPillScrollbar(
+    scrollState: ScrollState,
+    thumbColor: Color,
+    width: Dp = 3.dp,
+    minThumbHeight: Dp = 28.dp,
+    topPadding: Dp = 8.dp,
+    bottomPadding: Dp = 8.dp,
+    endPadding: Dp = 4.dp,
+): Modifier = composed {
+    var visible by remember { mutableStateOf(false) }
+    var lastValue by remember { mutableIntStateOf(scrollState.value) }
+    val isScrolling = scrollState.isScrollInProgress
+    val canScroll = scrollState.maxValue > 0 && scrollState.maxValue < Int.MAX_VALUE
+
+    LaunchedEffect(isScrolling, scrollState.value, canScroll) {
+        val valueChanged = scrollState.value != lastValue
+        lastValue = scrollState.value
+        if (canScroll && (isScrolling || valueChanged)) {
+            visible = true
+            if (!isScrolling) {
+                delay(650)
+                visible = false
+            }
+        } else if (!canScroll) {
+            visible = false
+        }
+    }
+
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (visible && canScroll) 1f else 0f,
+        animationSpec = tween(durationMillis = if (visible) 140 else 320),
+        label = "pill_scrollbar_alpha",
+    )
+
+    drawWithContent {
+        drawContent()
+        if (canScroll && thumbAlpha > 0.01f && size.height > 0f) {
+            val topPx = topPadding.toPx()
+            val bottomPx = bottomPadding.toPx()
+            val endPx = endPadding.toPx()
+            val widthPx = width.toPx()
+            val minThumbPx = minThumbHeight.toPx()
+            val trackHeight = (size.height - topPx - bottomPx).coerceAtLeast(1f)
+            val contentHeight = trackHeight + scrollState.maxValue.toFloat()
+            val thumbHeight = ((trackHeight / contentHeight) * trackHeight)
+                .coerceIn(minThumbPx.coerceAtMost(trackHeight), trackHeight)
+            val fraction = (scrollState.value.toFloat() / scrollState.maxValue.toFloat())
+                .coerceIn(0f, 1f)
+            val thumbY = topPx + fraction * (trackHeight - thumbHeight)
+            val thumbX = size.width - endPx - widthPx
+            val radius = widthPx / 2f
+
+            drawRoundRect(
+                color = thumbColor.copy(alpha = thumbColor.alpha * thumbAlpha),
+                topLeft = Offset(thumbX, thumbY),
+                size = Size(widthPx, thumbHeight),
+                cornerRadius = CornerRadius(radius, radius),
             )
         }
     }
